@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Issue Voucher — {{ voucher.voucher_no }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='bootstrap/css/bootstrap.min.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='fontawesome/css/all.min.css') }}">
+    <style>
+        body {
+            background: #f1f5f9;
+            color: #111827;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            padding: 20px 16px;
+        }
+        .toolbar {
+            max-width: 960px;
+            margin: 0 auto 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+        .iv-ord-sheet {
+            max-width: 960px;
+            margin: 0 auto;
+            background: #ffffff;
+            color: #111827;
+            border: 1.5px solid #334155;
+            padding: 24px 28px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+            line-height: 1.4;
+            letter-spacing: 0.2px;
+            text-transform: uppercase;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.1);
+        }
+        .iv-ord-editable {
+            outline: none;
+            border-bottom: 1px dotted transparent;
+        }
+        .iv-ord-editable:hover,
+        .iv-ord-editable:focus {
+            background: #fefce8;
+            border-bottom-color: #94a3b8;
+        }
+        .iv-ord-top {
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: start;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+        .iv-ord-top-center {
+            text-align: center;
+            font-weight: 700;
+        }
+        .iv-ord-top-center .iv-main-title {
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+        }
+        .iv-ord-top-center .iv-part-title {
+            font-size: 13.5px;
+            font-weight: 700;
+            margin-top: 6px;
+        }
+        .iv-ord-top-right {
+            text-align: right;
+        }
+        .iv-ord-row-4 {
+            display: grid;
+            grid-template-columns: 1.35fr 1fr 0.9fr 1.35fr;
+            border-top: 1.5px dashed #334155;
+            border-bottom: 1.5px dashed #334155;
+        }
+        .iv-ord-cell {
+            padding: 5px 8px;
+            border-right: 1.5px dashed #334155;
+        }
+        .iv-ord-cell:last-child {
+            border-right: none;
+        }
+        .iv-ord-consignee {
+            display: grid;
+            grid-template-columns: 1.25fr 1.15fr 1.35fr;
+            border-bottom: 1.5px dashed #334155;
+        }
+        .iv-ord-consignee .iv-ord-cell {
+            padding: 6px 8px;
+        }
+        .iv-ord-auth-block {
+            padding: 5px 8px;
+            border-left: 1.5px dashed #334155;
+            border-right: 1.5px dashed #334155;
+            border-bottom: 1.5px dashed #334155;
+        }
+        .iv-ord-items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 13px;
+        }
+        .iv-ord-items-table th,
+        .iv-ord-items-table td {
+            border-left: 1.5px dashed #334155;
+            border-right: 1.5px dashed #334155;
+            padding: 5px 8px;
+            vertical-align: top;
+            color: #111827;
+        }
+        .iv-ord-items-table thead tr:first-child th {
+            border-top: 1.5px dashed #334155;
+            font-weight: 700;
+        }
+        .iv-ord-items-table thead tr:last-child th {
+            border-bottom: 1.5px dashed #334155;
+            font-weight: 700;
+        }
+        .iv-ord-items-table tbody td {
+            padding-top: 12px;
+            padding-bottom: 16px;
+            border-bottom: 1.5px dashed #334155;
+        }
+        .iv-ord-num {
+            text-align: center;
+            font-weight: 700;
+        }
+        .iv-ord-mid-meta {
+            padding: 8px 8px 10px;
+            border-left: 1.5px dashed #334155;
+            border-right: 1.5px dashed #334155;
+        }
+        .iv-ord-cost-row {
+            display: grid;
+            grid-template-columns: 1.1fr 1fr 1.1fr;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        .iv-ord-pack-row {
+            display: grid;
+            grid-template-columns: 1.3fr 1fr 1.1fr 1fr;
+            border: 1.5px dashed #334155;
+        }
+        .iv-ord-pack-row .iv-ord-cell {
+            min-height: 48px;
+        }
+        .iv-ord-sign-row {
+            display: grid;
+            grid-template-columns: 1.3fr 1.4fr 1fr;
+            border-left: 1.5px dashed #334155;
+            border-right: 1.5px dashed #334155;
+            border-bottom: 1.5px dashed #334155;
+        }
+        .iv-ord-sign-row .iv-ord-cell {
+            min-height: 68px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .iv-stamp-box {
+            display: inline-block;
+            border: 1px solid #475569;
+            padding: 3px 8px;
+            font-size: 11px;
+            text-align: center;
+            color: #1e293b;
+        }
+        @media print {
+            body {
+                background: #ffffff;
+                padding: 0;
+            }
+            .toolbar {
+                display: none !important;
+            }
+            .iv-ord-sheet {
+                border: 1px solid #000;
+                box-shadow: none;
+                max-width: 100%;
+                padding: 14px 16px;
+            }
+            .iv-ord-editable {
+                background: transparent !important;
+                border-bottom-color: transparent !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    {% set issued_by_clean = (voucher.issued_by or '2 FIELD ORD DEPOT')|replace('_', ' ') %}
+    {% set received_by_clean = (voucher.received_by or '')|replace('_', ' ') %}
+    {% set issued_dt_short = voucher.issued_at.strftime('%d/%m/%Y') if voucher.issued_at else '' %}
+    {% set issued_dt_full = voucher.issued_at.strftime('%d %b %Y, %H:%M') if voucher.issued_at else '' %}
+
+    <div class="toolbar">
+        <a href="/vouchers/" class="btn btn-outline-secondary btn-sm fw-bold">
+            <i class="fa-solid fa-arrow-left me-1"></i> Back to Issue Vouchers
+        </a>
+        <button type="button" class="btn btn-success btn-sm fw-bold" onclick="window.print()">
+            <i class="fa-solid fa-print me-1"></i> Print / Save as PDF
+        </button>
+    </div>
+
+    <div class="iv-ord-sheet">
+        <div class="iv-ord-top">
+            <div>
+                <div>TFC BAY: <span class="iv-ord-editable" contenteditable="true">SHED NO 123</span></div>
+                <div>PURPOSE : <span class="iv-ord-editable" contenteditable="true">{{ (voucher.issue_channel or 'REPLACEMENT')|replace('_', ' ') }}</span></div>
+            </div>
+            <div class="iv-ord-top-center">
+                <div class="iv-main-title">ISSUE VOUCHER</div>
+                <div class="iv-part-title">PART - II</div>
+            </div>
+            <div class="iv-ord-top-right">
+                <div>COPY NO <span class="iv-ord-editable" contenteditable="true">1,2,3,4,5,6</span></div>
+                <div>SDS NO : <strong>{{ voucher.voucher_no }}</strong></div>
+            </div>
+        </div>
+
+        <div class="iv-ord-row-4">
+            <div class="iv-ord-cell">FROM: <strong>{{ issued_by_clean }}</strong></div>
+            <div class="iv-ord-cell">SUBDEPOT: <span class="iv-ord-editable" contenteditable="true">SD(CLO)</span></div>
+            <div class="iv-ord-cell">CAT SEC: {{ voucher.item_category or 'GENERAL' }}</div>
+            <div class="iv-ord-cell">
+                <div>DEMAND NO: <strong>{{ voucher.voucher_no }}</strong></div>
+                <div style="padding-left: 16px;">DATE: {{ issued_dt_short }}</div>
+            </div>
+        </div>
+
+        <div class="iv-ord-consignee">
+            <div class="iv-ord-cell">
+                <div>TO: <strong>{{ received_by_clean }}</strong></div>
+                <div>NRS: <span class="iv-ord-editable" contenteditable="true">AOF</span></div>
+            </div>
+            <div class="iv-ord-cell">
+                <div>ADDRESS: <span class="iv-ord-editable" contenteditable="true">C/O 56 APO</span></div>
+                <div>PIN : <span class="iv-ord-editable" contenteditable="true">—</span></div>
+            </div>
+            <div class="iv-ord-cell">
+                <div>PRIORITY: <span class="iv-ord-editable" contenteditable="true">ROUTINE</span></div>
+                <div>DT IN DEPOT: {{ issued_dt_short }}</div>
+                <div>CONT NO : {{ voucher.voucher_no }} DT {{ issued_dt_short }}</div>
+                <div>ISSUE DT : {{ issued_dt_full }}</div>
+            </div>
+        </div>
+
+        <div class="iv-ord-auth-block">
+            <div>AUTHORITY: {{ voucher.remarks or 'IAFD-931/CR Attd' }}</div>
+            <div>SPL INSTR: <span class="iv-ord-editable" contenteditable="true">IAFD-931</span></div>
+        </div>
+
+        <table class="iv-ord-items-table">
+            <thead>
+                <tr>
+                    <th rowspan="2" style="width: 22%;">PART NUMBER</th>
+                    <th rowspan="2" style="width: 36%;">NOMENCLATURE</th>
+                    <th rowspan="2" style="width: 8%; text-align: center;">A/U</th>
+                    <th colspan="3" style="width: 24%; text-align: center;">QUANTITY</th>
+                    <th rowspan="2" style="width: 10%; text-align: center;">CONT</th>
+                </tr>
+                <tr>
+                    <th style="text-align: center;">REQD.</th>
+                    <th style="text-align: center;">ISSUED</th>
+                    <th style="text-align: center;">TO FOLLOW</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>
+                        <div>COMP_NO: {{ voucher.item_id }}</div>
+                        <div>{{ voucher.item_category or 'STORE' }}</div>
+                    </td>
+                    <td>
+                        <div>CICP_ID: {{ voucher.transaction_id or voucher.id }}</div>
+                        <div><strong>{{ voucher.item_name }}</strong></div>
+                        <div style="font-size: 11px; color: #334155; margin-top: 4px;">
+                            SER: <strong>{{ voucher.ser_qty or 0 }}</strong> | PWS: <strong>{{ voucher.pws_qty or 0 }}</strong> | SCALE: {{ voucher.scale or '100%' }}
+                        </div>
+                    </td>
+                    <td class="iv-ord-num">{{ (voucher.a_u or 'NOS')|upper }}</td>
+                    <td class="iv-ord-num">{{ voucher.total_qty or 0 }}</td>
+                    <td class="iv-ord-num">{{ voucher.total_qty or 0 }}</td>
+                    <td class="iv-ord-num">0</td>
+                    <td style="text-align: center; font-size: 11px;">
+                        <div class="iv-stamp-box">
+                            <div>Cont Sec</div>
+                            <div style="font-weight: 700;">{{ issued_by_clean }}</div>
+                            <div>Initial ___</div>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="iv-ord-mid-meta">
+            <div>ISSUE FROM : <strong>EX STOCK ({{ voucher.stock_type or 'FREE STK' }})</strong></div>
+            <div class="iv-ord-cost-row">
+                <div>
+                    <div>UNIT RATE: <span class="iv-ord-editable" contenteditable="true">—</span></div>
+                    <div>SDD NO: <strong>{{ voucher.voucher_no }}</strong></div>
+                </div>
+                <div>
+                    <div>DT: {{ issued_dt_short }}</div>
+                </div>
+                <div>
+                    <div>TOTAL COST(Rs): <span class="iv-ord-editable" contenteditable="true">—</span></div>
+                    <div>PCI NO: <span class="iv-ord-editable" contenteditable="true">—</span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="iv-ord-pack-row">
+            <div class="iv-ord-cell">
+                <div>PACKING NOTE NO &amp; DATE</div>
+                <div class="iv-ord-editable" contenteditable="true" style="margin-top: 6px;">—</div>
+            </div>
+            <div class="iv-ord-cell">
+                <div>GROSS WEIGHT</div>
+                <div class="iv-ord-editable" contenteditable="true" style="margin-top: 6px;">0.000 Kgs</div>
+            </div>
+            <div class="iv-ord-cell">
+                <div>WAGON/VEHICLE NO.</div>
+                <div class="iv-ord-editable" contenteditable="true" style="margin-top: 6px;">—</div>
+            </div>
+            <div class="iv-ord-cell">
+                <div>LOCATION</div>
+                <div class="iv-ord-editable" contenteditable="true" style="margin-top: 6px;">—</div>
+            </div>
+        </div>
+
+        <div class="iv-ord-sign-row">
+            <div class="iv-ord-cell">
+                <div style="display: flex; justify-content: space-between; gap: 6px;">
+                    <span>SELECTED BY</span>
+                    <span>INITIALS</span>
+                    <span>DATE</span>
+                </div>
+                <div style="font-size: 11px; color: #475569;">{{ issued_by_clean }}</div>
+            </div>
+            <div class="iv-ord-cell">
+                <div style="display: flex; justify-content: space-between; gap: 6px;">
+                    <span>PACKED BY INITIALS</span>
+                    <span>DATE</span>
+                </div>
+                <div style="font-size: 11px; color: #475569; text-align: center;">
+                    Quarter Master — <strong>{{ received_by_clean }}</strong>
+                </div>
+            </div>
+            <div class="iv-ord-cell">
+                <div>RV NO. &amp; DATE</div>
+                <div class="iv-ord-editable" contenteditable="true" style="font-size: 11.5px;">—</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,11 +1,15 @@
 from imports import *
 from extensions import db
 from models import LoginUser, ActionLog, Notification
-from models.our_items import OurItems, ItemRequestTable, ScmeItems, Units, Divs, ScmeIssuedItems, TrackUnitItems, FodStock, ItemAuth, Transactions, UnitTpsStock, Strength, ArmyPersonnel, CondemnationRequest
+from models.our_items import OurItems, ItemRequestTable, ScmeItems, Units, Divs, ScmeIssuedItems, TrackUnitItems, FodStock, ItemAuth, Transactions, UnitTpsStock, Strength, ArmyPersonnel, CondemnationRequest, IssueVoucher, create_issue_voucher, apply_condemnation_to_track
 from models.org_ladder import OrgLadder
 from validation import has_special_characters
 from datetime import datetime, timezone
 from sqlalchemy import func, or_
+from sqlalchemy.orm import selectinload
+from sqlalchemy.orm.attributes import set_committed_value
+from flask import g
+from types import SimpleNamespace
 
 scme_bp = Blueprint("scme", __name__, url_prefix='/scme')
 
@@ -17,6 +21,40 @@ def normalize_div_name(name):
     return s.replace(' ', '_')
 
 
+def get_org_index():
+    """
+    Load OrgLadder and LoginUser once per request and build the lookups that
+    resolve_parent_dou_global needs. Also pre-fills every org's `children`
+    collection from the same list, so walking the tree (node.children) does not
+    run one query per node.
+
+    Only use this in read-only code paths: it is cached on flask.g for the rest
+    of the request, so it will not see orgs/users added or deleted later in the
+    same request.
+    """
+    idx = g.get('_scme_org_index')
+    if idx is None:
+        all_orgs = OrgLadder.query.order_by(OrgLadder.id).all()
+        all_users = LoginUser.query.all()
+
+        children = {o.id: [] for o in all_orgs}
+        for o in all_orgs:
+            if o.parent_id in children:
+                children[o.parent_id].append(o)
+        for o in all_orgs:
+            set_committed_value(o, 'children', children[o.id])
+
+        idx = SimpleNamespace(
+            all_orgs=all_orgs,
+            all_users=all_users,
+            org_by_id={o.id: o for o in all_orgs},
+            org_by_name={o.name.strip().lower(): o for o in all_orgs if o.name},
+            user_org_map={u.username.strip().lower(): u.org_id for u in all_users if u.username and u.org_id},
+        )
+        g._scme_org_index = idx
+    return idx
+
+
 def resolve_parent_dou_global(u_name, all_orgs=None, user_org_map=None):
     if not u_name:
         return ""
@@ -26,14 +64,18 @@ def resolve_parent_dou_global(u_name, all_orgs=None, user_org_map=None):
     if "dou" in l_name or "fod" in l_name:
         return normalize_div_name(s_name)
 
-    if all_orgs is None:
-        all_orgs = OrgLadder.query.all()
-    org_by_id = {o.id: o for o in all_orgs}
-    org_by_name = {o.name.strip().lower(): o for o in all_orgs if o.name}
+    idx = g.get('_scme_org_index')
+    if all_orgs is None or (idx is not None and all_orgs is idx.all_orgs):
+        # Reuse the per-request lookups instead of rebuilding them on every call.
+        idx = idx or get_org_index()
+        org_by_id = idx.org_by_id
+        org_by_name = idx.org_by_name
+    else:
+        org_by_id = {o.id: o for o in all_orgs}
+        org_by_name = {o.name.strip().lower(): o for o in all_orgs if o.name}
 
     if user_org_map is None:
-        all_users = LoginUser.query.all()
-        user_org_map = {u.username.strip().lower(): u.org_id for u in all_users if u.username and u.org_id}
+        user_org_map = get_org_index().user_org_map
 
     org_id = user_org_map.get(l_name)
     if not org_id and l_name in org_by_name:
@@ -61,9 +103,9 @@ def get_parent_dou_tps_map():
       parent_tps_map: { (unit_key, item_id): tps_sum }
       item_total_tps_map: { item_id: tps_sum_across_all_units }
     """
-    all_orgs = OrgLadder.query.all()
-    all_users = LoginUser.query.all()
-    user_org_map = {u.username.strip().lower(): u.org_id for u in all_users if u.username and u.org_id}
+    org_idx = get_org_index()
+    all_orgs = org_idx.all_orgs
+    user_org_map = org_idx.user_org_map
 
     def resolve_parent_dou(u_name):
         return resolve_parent_dou_global(u_name, all_orgs, user_org_map)
@@ -241,6 +283,18 @@ def scme_home():
     now_date = datetime.now()
     first_day_of_current_month = datetime(now_date.year, now_date.month, 1)
 
+    # Load ItemAuth once for all adapters (previously 2 queries per adapter).
+    #   whole_auth_by_item: item_id -> latest (highest id) record with whole_auth or whole_res set
+    #   unit_auth_by_key:   (lower/trimmed unit_name, item_id) -> first (lowest id) matching record
+    whole_auth_by_item = {}
+    unit_auth_by_key = {}
+    for ia in ItemAuth.query.order_by(ItemAuth.id.asc()).all():
+        if ia.whole_auth is not None or ia.whole_res is not None:
+            whole_auth_by_item[ia.item_id] = ia  # ascending order: last one wins = highest id
+        ua_key = ((ia.unit_name or '').strip().lower(), ia.item_id)
+        if ia.unit_name is not None and ua_key not in unit_auth_by_key:
+            unit_auth_by_key[ua_key] = ia
+
     # Adapter to seamlessly supply TrackUnitItems to templates expecting modal summary fields
     class TrackUnitAdapter:
         def __init__(self, rec, prev_rec=None):
@@ -251,17 +305,10 @@ def scme_home():
             self.unit_name = norm_div
             self.item = rec.item
             self.scale = getattr(rec, 'scale', None) or "N/A"
-            
-            # Fetch AUTH from ItemAuth (checking whole_auth/whole_res first, fallback to unit auth)
-            item_whole_auth_rec = ItemAuth.query.filter(
-                ItemAuth.item_id == rec.item_id,
-                (ItemAuth.whole_auth.isnot(None)) | (ItemAuth.whole_res.isnot(None))
-            ).order_by(ItemAuth.id.desc()).first()
 
-            auth_rec = ItemAuth.query.filter(
-                func.lower(func.trim(ItemAuth.unit_name)) == (rec.unit_name or '').lower().strip(),
-                ItemAuth.item_id == rec.item_id
-            ).first()
+            # AUTH from preloaded ItemAuth (whole_auth/whole_res first, fallback to unit auth)
+            item_whole_auth_rec = whole_auth_by_item.get(rec.item_id)
+            auth_rec = unit_auth_by_key.get(((rec.unit_name or '').lower().strip(), rec.item_id))
             unit_auth_val = auth_rec.auth if (auth_rec and auth_rec.auth is not None) else (rec.auth or 0)
 
             if item_whole_auth_rec:
@@ -327,6 +374,7 @@ def scme_home():
     div_records = Divs.query.order_by(Divs.name).all()
 
     # Sync missing division_admin users into Divs table if needed
+    added_divs = False
     for u in div_users:
         if u.username and u.username.strip():
             u_clean = u.username.strip()
@@ -334,10 +382,15 @@ def scme_home():
                 new_div = Divs(name=u_clean, authorized_strength=0, posted_strength=0)
                 db.session.add(new_div)
                 div_records.append(new_div)
-    try:
-        db.session.commit()
-    except Exception:
-        db.session.rollback()
+                added_divs = True
+    # Commit only when something was added: a commit expires every object loaded
+    # so far, and each one is then re-fetched with its own query on next access
+    # (this alone caused ~650 extra queries per dashboard load).
+    if added_divs:
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
 
     all_div_admins = []
     seen_divs = set()
@@ -366,7 +419,7 @@ def scme_home():
     else:
         div_admin_names = all_div_admins
 
-    track_query = TrackUnitItems.query
+    track_query = TrackUnitItems.query.options(selectinload(TrackUnitItems.item))
     if is_div_admin and user_div:
         track_query = track_query.filter(TrackUnitItems.unit_name == user_div)
     else:
@@ -543,9 +596,9 @@ def scme_home():
     div_condemned_map = {}
     unit_condemned_map = {}
 
-    all_orgs_list = OrgLadder.query.all()
-    all_users_list = LoginUser.query.all()
-    user_org_map = {u.username.strip().lower(): u.org_id for u in all_users_list if u.username and u.org_id}
+    org_idx = get_org_index()
+    all_orgs_list = org_idx.all_orgs
+    user_org_map = org_idx.user_org_map
 
     for cr in all_cond_track_recs:
         c_ser = cr.condemned_ser or 0
@@ -690,6 +743,52 @@ def scme_home():
     total_ecc_held = 0
     global_ecc_deficiency = 0
     ecc_divisions = set()
+    # ── SPARE STOCK LOOKUP FOR ECC SPARE PIE CHART (2 FOD + ALL DOUs) ──
+    spare_recd_rows = db.session.query(
+        func.lower(func.trim(Transactions.received_by)).label("org_key"),
+        Transactions.item_id,
+        func.sum(Transactions.ser).label("s"),
+        func.sum(Transactions.pws).label("p"),
+    ).group_by(func.lower(func.trim(Transactions.received_by)), Transactions.item_id).all()
+
+    spare_issd_rows = db.session.query(
+        func.lower(func.trim(Transactions.issued_by)).label("org_key"),
+        Transactions.item_id,
+        func.sum(Transactions.ser).label("s"),
+        func.sum(Transactions.pws).label("p"),
+    ).group_by(func.lower(func.trim(Transactions.issued_by)), Transactions.item_id).all()
+
+    spare_recd_map = {}
+    for r in spare_recd_rows:
+        k = ((r.org_key or "").replace("_", " ").strip(), r.item_id)
+        prev = spare_recd_map.get(k, (0, 0))
+        spare_recd_map[k] = (prev[0] + int(r.s or 0), prev[1] + int(r.p or 0))
+
+    spare_issd_map = {}
+    fod_issd_map = {}
+    for r in spare_issd_rows:
+        raw_org = (r.org_key or "").replace("_", " ").strip()
+        k = (raw_org, r.item_id)
+        prev = spare_issd_map.get(k, (0, 0))
+        spare_issd_map[k] = (prev[0] + int(r.s or 0), prev[1] + int(r.p or 0))
+        if raw_org in ("2 fod", "scme", "admin", "super admin"):
+            fp = fod_issd_map.get(r.item_id, (0, 0))
+            fod_issd_map[r.item_id] = (fp[0] + int(r.s or 0), fp[1] + int(r.p or 0))
+
+    def _get_div_spare_total(div_name_str, iid, track_recs_fallback=None):
+        norm_k = (div_name_str or "").lower().replace("_", " ").strip()
+        if norm_k == "2 fod":
+            rs, rp = spare_recd_map.get(("2 fod", iid), (0, 0))
+            is_, ip = fod_issd_map.get(iid, (0, 0))
+            return max(0, rs - is_) + max(0, rp - ip)
+        if (norm_k, iid) in spare_recd_map or (norm_k, iid) in spare_issd_map:
+            rs, rp = spare_recd_map.get((norm_k, iid), (0, 0))
+            is_, ip = spare_issd_map.get((norm_k, iid), (0, 0))
+            return max(0, rs - is_) + max(0, rp - ip)
+        if track_recs_fallback:
+            return sum((getattr(r, "available_ser", 0) or 0) + (getattr(r, "available_pws", 0) or 0) for r in track_recs_fallback)
+        return 0
+
     for s in ecc_states:
         div = s.unit_name
         if div:
@@ -701,6 +800,10 @@ def scme_home():
         total_ecc_auth += auth_val
         total_ecc_held += held_val
         global_ecc_deficiency += max(0, defi_val)
+
+        s_u_key = (div or "").lower().strip()
+        s_iid = s.item.id if s.item else 0
+        spare_val = _get_div_spare_total(div, s_iid, grouped_track_map.get((s_u_key, s_iid)))
 
         ecc_chart_data.append({
             "id": s.id,
@@ -716,6 +819,7 @@ def scme_home():
             "stock_ser": s.stock_ser,
             "stock_pws": s.stock_pws,
             "stock_total": held_val,
+            "spare_total": spare_val,
             "condemned_ser": getattr(s, 'condemned_ser', 0) or 0,
             "condemned_pws": getattr(s, 'condemned_pws', 0) or 0,
             "tps": getattr(s, 'tps', 0) or 0,
@@ -755,6 +859,7 @@ def scme_home():
                     "stock_ser": 0,
                     "stock_pws": 0,
                     "stock_total": 0,
+                    "spare_total": _get_div_spare_total(div_name, cat_item.id),
                     "condemned_ser": 0,
                     "condemned_pws": 0,
                     "tps": 0,
@@ -765,7 +870,7 @@ def scme_home():
     active_ecc_divisions = len(all_div_admins)
 
     # Build division_child_units_map and child units chart data for Item Analysis chart
-    all_orgs = OrgLadder.query.all()
+    all_orgs = get_org_index().all_orgs
     division_child_units_map = {}
     unit_to_parent_div_map = {}
 
@@ -1058,7 +1163,8 @@ def scme_home():
             "item_name": item.item_name,
             "category": norm_cat,
             "auth": auth_val,
-            "stk_held_2fod": stk_val
+            "stk_held_2fod": stk_val,
+            "defi": max(0, auth_val - stk_val)
         })
 
     return render_template(
@@ -1274,6 +1380,25 @@ def api_issue_item():
             deficiency=deficiency_val
         )
         db.session.add(new_issued)
+        db.session.flush()
+
+        voucher = None
+        if held_val > 0:
+            voucher = create_issue_voucher(
+                issued_by=session.get("username") or "2_FOD",
+                received_by=unit_name,
+                item=item_exists,
+                ser_qty=held_val,
+                pws_qty=0,
+                total_qty=held_val,
+                scale=scale_val,
+                stock_type="SCME",
+                a_u=a_u,
+                issue_channel="SCME_ISSUE",
+                remarks=f"SCME Issued Item Entry (Auth: {unit_authorized_val})",
+                issued_by_user_id=session.get("user_id"),
+            )
+
         db.session.commit()
 
         # Log action
@@ -1307,6 +1432,7 @@ def api_issue_item():
         return jsonify({
             "success": True,
             "message": "SCME issued item recorded successfully.",
+            "voucher": voucher.to_dict() if voucher else None,
             "issued_item": {
                 "id": new_issued.id,
                 "unit_name": new_issued.unit_name,
@@ -1894,6 +2020,7 @@ def api_add_ecc_state():
         # Record Transaction entry in transactions table
         trans_ser = stock_ser_val if stock_ser_val > 0 else held_delta
         trans_pws = stock_pws_val
+        voucher = None
         if trans_ser > 0 or trans_pws > 0:
             trans_rec = Transactions(
                 issued_by=session.get("username") or "2_FOD",
@@ -1906,6 +2033,23 @@ def api_add_ecc_state():
                 timestamp=now_dt
             )
             db.session.add(trans_rec)
+            db.session.flush()
+            voucher = create_issue_voucher(
+                issued_by=session.get("username") or "2_FOD",
+                received_by=bbf_division,
+                item=item_exists,
+                ser_qty=trans_ser,
+                pws_qty=trans_pws,
+                total_qty=trans_ser + trans_pws,
+                scale=scale,
+                stock_type=stock_type,
+                a_u="Nos",
+                issue_channel="ECC_ISSUE",
+                remarks=f"ECC Issue to {bbf_division}",
+                transaction_id=trans_rec.id,
+                issued_by_user_id=session.get("user_id"),
+                issued_at=now_dt,
+            )
 
         # Deduct issued SER and PWS from FOD Stock table
         rem_ser_to_deduct = stock_ser_val
@@ -1971,6 +2115,7 @@ def api_add_ecc_state():
         return jsonify({
             "success": True,
             "message": "ECC monthly state recorded & updated in TrackUnitItems successfully.",
+            "voucher": voucher.to_dict() if voucher else None,
             "state": {
                 "id": target_rec.id if target_rec else 0,
                 "item_name": item_exists.item_name,
@@ -2351,6 +2496,61 @@ def add_stock():
         valid_auth_item_ids=valid_auth_item_ids
     )
 
+@scme_bp.route('/new-arrival-item', methods=['POST'])
+def new_arrival_item():
+    """Register a brand-new item in ecc_scme_items (item_name, category, type)."""
+    user_role = session.get("role")
+    if "user_id" not in session or user_role not in ["scme", "division_admin", "super_admin", "brigade_admin", "ORD_BR"]:
+        return redirect("/auth/login")
+    if user_role == "ORD_BR":
+        flash("Read-only access: Adding new arrival items is not permitted.", "danger")
+        return redirect(url_for('scme.add_stock'))
+
+    item_name = (request.form.get('item_name') or '').strip()
+    category = (request.form.get('category') or '').strip()
+    item_type = (request.form.get('type') or 'ecc').strip().lower()
+    if item_type not in ['ecc', 'scme']:
+        item_type = 'ecc'
+
+    if not item_name or not category:
+        flash("Item Name and Category are required.", "danger")
+        return redirect(url_for('scme.add_stock'))
+
+    if has_special_characters(item_name) or has_special_characters(category):
+        flash("Item name or category contains invalid special characters.", "danger")
+        return redirect(url_for('scme.add_stock'))
+
+    existing_item = ScmeItems.query.filter(func.lower(func.trim(ScmeItems.item_name)) == item_name.lower()).first()
+    if existing_item:
+        flash(f"Item '{existing_item.item_name}' already exists.", "danger")
+        return redirect(url_for('scme.add_stock', item_id=existing_item.id))
+
+    try:
+        new_item = ScmeItems(item_name=item_name, category=category, type=item_type)
+        db.session.add(new_item)
+        db.session.flush()
+
+        try:
+            db.session.add(ActionLog(
+                user_id=session.get("user_id"),
+                username=session.get("username", "Unknown"),
+                role=session.get("role", "scme"),
+                action_type="CREATE",
+                module="FOD New Arrival",
+                details=f"New Arrival Item '{item_name}' ({category}, type={item_type})",
+            ))
+        except Exception:
+            pass
+
+        db.session.commit()
+        flash(f"New Arrival Item '{item_name}' ({category}, {item_type.upper()}) added successfully!", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Failed to add New Arrival Item: {str(e)}", "danger")
+
+    return redirect(url_for('scme.add_stock'))
+
+
 @scme_bp.route('/insert-auth', methods=['POST'])
 def insert_auth():
     user_role = session.get("role")
@@ -2416,108 +2616,17 @@ def insert_auth():
 @scme_bp.route('/current-stock', methods=['GET'])
 def current_stock_page():
     user_role = session.get("role")
-    if "user_id" not in session or user_role not in ["scme", "division_admin", "super_admin", "brigade_admin", "ORD_BR"]:
+    if "user_id" not in session or user_role not in ["scme", "division_admin", "super_admin", "brigade_admin", "ORD_BR", "unit"]:
         return redirect("/auth/login")
 
-    from sqlalchemy import func, case
-    cat_order = case(
-        (func.upper(ScmeItems.category).in_(['CAT-I', 'CAT I', 'CAT 1', 'CAT1']), 1),
-        (func.upper(ScmeItems.category).in_(['CAT-II', 'CAT II', 'CAT 2', 'CAT2']), 2),
-        else_=3
-    )
-    items = ScmeItems.query.filter(func.lower(ScmeItems.type) == 'ecc').order_by(cat_order, ScmeItems.category.asc(), ScmeItems.item_name.asc()).all()
-    categories = db.session.query(ScmeItems.category).filter(func.lower(ScmeItems.type) == 'ecc').distinct().all()
-    category_list = [c[0] for c in categories if c[0]]
-    if not category_list:
-        category_list = ['CAT-I', 'CAT-II']
+    if user_role in ("division_admin", "dou_admin"):
+        return redirect("/division_admin/available-stock")
+    if user_role == "unit":
+        return redirect("/unit/available-stock")
 
-    # Available Stock = SUM(inward) - SUM(outward) to match BBF logic
-    inward_rows = db.session.query(
-        Transactions.item_id,
-        func.sum(Transactions.ser).label('in_ser'),
-        func.sum(Transactions.pws).label('in_pws'),
-        func.max(Transactions.timestamp).label('last_in')
-    ).filter(
-        func.lower(func.trim(Transactions.received_by)).in_(['2 fod', '2_fod'])
-    ).group_by(Transactions.item_id).all()
-
-    outward_rows = db.session.query(
-        Transactions.item_id,
-        func.sum(Transactions.ser).label('out_ser'),
-        func.sum(Transactions.pws).label('out_pws'),
-        func.max(Transactions.timestamp).label('last_out')
-    ).filter(
-        func.lower(func.trim(Transactions.issued_by)).in_(['2 fod', '2_fod', 'scme', 'admin', 'super_admin']),
-        ~func.lower(func.trim(Transactions.received_by)).in_(['2 fod', '2_fod'])
-    ).group_by(Transactions.item_id).all()
-
-    inward_map = {r.item_id: (int(r.in_ser or 0), int(r.in_pws or 0), r.last_in) for r in inward_rows}
-    outward_map = {r.item_id: (int(r.out_ser or 0), int(r.out_pws or 0), r.last_out) for r in outward_rows}
-
-    all_tx_item_ids = set(inward_map.keys()).union(set(outward_map.keys()))
-    current_stock_summary = {}
-    for iid in all_tx_item_ids:
-        in_s, in_p, last_in = inward_map.get(iid, (0, 0, None))
-        out_s, out_p, last_out = outward_map.get(iid, (0, 0, None))
-
-        net_ser = max(0, in_s - out_s)
-        net_pws = max(0, in_p - out_p)
-        net_qty = net_ser + net_pws
-
-        last_dt = None
-        if last_in and last_out:
-            last_dt = max(last_in, last_out)
-        else:
-            last_dt = last_in or last_out
-
-        current_stock_summary[iid] = {
-            "total_ser": net_ser,
-            "total_pws": net_pws,
-            "total_qty": net_qty,
-            "last_updated": last_dt.strftime('%d %b %Y, %H:%M') if last_dt else ''
-        }
-
-    current_stock_list = []
-    total_fod_qty = 0
-    total_fod_ser = 0
-    total_fod_pws = 0
-    items_with_stock_count = 0
-
-    for item in items:
-        sum_data = current_stock_summary.get(item.id)
-        ser_qty   = sum_data["total_ser"] if sum_data else 0
-        pws_qty   = sum_data["total_pws"] if sum_data else 0
-        total_qty = sum_data["total_qty"] if sum_data else 0
-        last_updated = (sum_data["last_updated"] if sum_data and sum_data["last_updated"] else 'N/A')
-
-        if ser_qty > 0 or pws_qty > 0:
-            items_with_stock_count += 1
-
-        total_fod_qty += total_qty
-        total_fod_ser += ser_qty
-        total_fod_pws += pws_qty
-
-        current_stock_list.append({
-            "item_id": item.id,
-            "item_name": item.item_name,
-            "category": item.category,
-            "total_qty": total_qty,
-            "total_ser": ser_qty,
-            "total_pws": pws_qty,
-            "last_updated": last_updated
-        })
-
-    return render_template(
-        '/scme_dashboard/current_stock.html',
-        items=items,
-        categories=category_list,
-        current_stock_list=current_stock_list,
-        total_fod_qty=total_fod_qty,
-        total_fod_ser=total_fod_ser,
-        total_fod_pws=total_fod_pws,
-        items_with_stock_count=items_with_stock_count,
-        is_read_only=(user_role == "ORD_BR")
-    )
+    from stock_helpers import build_fod_available_stock_context
+    ctx = build_fod_available_stock_context(user_role)
+    return render_template('/scme_dashboard/current_stock.html', **ctx)
 
 
 @scme_bp.route('/api/current-stock', methods=['GET'])
@@ -3255,9 +3364,9 @@ def build_monthly_reports_payload(filter_type, month_param, year_param, is_div_a
         all_div_names_set.update({d_lower, d_lower.replace('_', ' '), d_lower.replace(' ', '_')})
     all_div_names_set.update({'2 fod', '2_fod', 'scme', 'admin', 'super_admin'})
 
-    all_org_ladder = OrgLadder.query.all()
-    all_login_users = LoginUser.query.all()
-    user_to_org_map = {lu.username.strip().lower(): lu.org_id for lu in all_login_users if lu.username and lu.org_id}
+    org_idx = get_org_index()
+    all_org_ladder = org_idx.all_orgs
+    user_to_org_map = org_idx.user_org_map
 
     for div in dou_query_divs:
         dname = div.name.lower().strip()
@@ -3632,9 +3741,9 @@ def api_admin_lists():
 
     # DOU to Child Units map
     dou_units_map = {d: [] for d in dou_list}
-    all_orgs = OrgLadder.query.all()
-    all_users = LoginUser.query.all()
-    user_org_map = {u.username.strip().lower(): u.org_id for u in all_users if u.username and u.org_id}
+    org_idx = get_org_index()
+    all_orgs = org_idx.all_orgs
+    user_org_map = org_idx.user_org_map
 
     for u_name in unit_list:
         parent = resolve_parent_dou_global(u_name, all_orgs=all_orgs, user_org_map=user_org_map)
@@ -3983,9 +4092,10 @@ def api_get_all_units():
     if "user_id" not in session:
         return jsonify({"success": False, "message": "Unauthorized"}), 401
 
-    all_orgs = OrgLadder.query.all()
-    all_users = LoginUser.query.all()
-    user_org_map = {u.username.strip().lower(): u.org_id for u in all_users if u.username and u.org_id}
+    org_idx = get_org_index()
+    all_orgs = org_idx.all_orgs
+    all_users = org_idx.all_users
+    user_org_map = org_idx.user_org_map
 
     dous = []
     dou_units_map = {}
@@ -4199,6 +4309,24 @@ def api_direct_issue_to_unit():
             timestamp=now_dt
         )
         db.session.add(tx)
+        db.session.flush()
+
+        voucher = create_issue_voucher(
+            issued_by=session.get("username") or "2_FOD",
+            received_by=unit_name,
+            item=item,
+            ser_qty=val_ser,
+            pws_qty=val_pws,
+            total_qty=val_total,
+            scale="100%",
+            stock_type=stock_type,
+            a_u="Nos",
+            issue_channel="DIRECT_ISSUE",
+            remarks=remarks or "Direct Issue from 2_FOD to Unit",
+            transaction_id=tx.id,
+            issued_by_user_id=session.get("user_id"),
+            issued_at=now_dt,
+        )
 
         # Update / Insert TrackUnitItems for the unit
         track_rec = TrackUnitItems.query.filter(
@@ -4277,8 +4405,7 @@ def api_direct_issue_to_unit():
                 role=session.get("role", "scme"),
                 action_type="CREATE",
                 module="Direct Issue",
-                action_description=f"Direct issued item '{item.item_name}' (SER: {val_ser}, PWS: {val_pws}) to {unit_name}",
-                timestamp=now_dt
+                details=f"Direct issued item '{item.item_name}' (SER: {val_ser}, PWS: {val_pws}) to {unit_name} [Voucher: {voucher.voucher_no}]",
             )
             db.session.add(log_entry)
         except Exception:
@@ -4287,7 +4414,8 @@ def api_direct_issue_to_unit():
         db.session.commit()
         return jsonify({
             "success": True,
-            "message": f"Successfully issued {val_total} units ({val_ser} SER, {val_pws} PWS) of '{item.item_name}' directly to {unit_name}!"
+            "message": f"Successfully issued {val_total} units ({val_ser} SER, {val_pws} PWS) of '{item.item_name}' directly to {unit_name}! Voucher: {voucher.voucher_no}",
+            "voucher": voucher.to_dict(),
         })
 
     except Exception as e:
@@ -4317,7 +4445,8 @@ def api_check_dou_delete_status():
     dou_variants_lower = list(set([v.lower().strip() for v in dou_variants]))
 
     # 1. Check OrgLadder
-    all_orgs = OrgLadder.query.all()
+    org_idx = get_org_index()
+    all_orgs = org_idx.all_orgs
     dou_org = None
     for o in all_orgs:
         if o.name and o.name.strip().lower() in dou_variants_lower and (o.type or '').lower() == 'division':
@@ -4331,8 +4460,8 @@ def api_check_dou_delete_status():
                 child_units.add(o.name.strip())
 
     # 2. Check LoginUser
-    all_users = LoginUser.query.all()
-    user_org_map = {u.username.strip().lower(): u.org_id for u in all_users if u.username and u.org_id}
+    all_users = org_idx.all_users
+    user_org_map = org_idx.user_org_map
     unit_users = [u for u in all_users if (u.role or '').lower() in ['unit', 'unit_admin']]
     for u in unit_users:
         u_name = u.username.strip()
@@ -4771,3 +4900,156 @@ def api_delete_dou():
     except Exception as e:
         db.session.rollback()
         return jsonify({"success": False, "message": f"Error deleting DOU: {str(e)}"}), 500
+
+
+# ---------------------------------------------------------------------------
+# CONDEMNATION BOARD ROUTES (FOD / SCME — APPROVE / REJECT / VIEW)
+# ---------------------------------------------------------------------------
+
+@scme_bp.route('/api/condemnation-requests', methods=['GET'])
+def fod_list_condemnation_requests():
+    """2 FOD / SCME views condemnation board requests across all DOUs."""
+    user_role = session.get("role")
+    if "user_id" not in session or user_role not in ["scme", "super_admin", "ORD_BR"]:
+        return jsonify({"success": False, "message": "Unauthorized"}), 401
+
+    try:
+        reqs = CondemnationRequest.query.order_by(
+            CondemnationRequest.created_at.desc(),
+            CondemnationRequest.id.desc()
+        ).all()
+        result = [r.to_dict() for r in reqs]
+        pending_dou_count = sum(1 for r in result if r["status"] == "pending_dou")
+        approved_count = sum(1 for r in result if r["status"] == "approved")
+        return jsonify({
+            "success": True,
+            "requests": result,
+            "pending_dou_count": pending_dou_count,
+            "approved_count": approved_count,
+        }), 200
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@scme_bp.route('/api/condemnation-requests/<int:req_id>/approve', methods=['POST'])
+def fod_approve_condemnation_request(req_id):
+    """2 FOD / Super Admin approves a pending condemnation request and updates unit condemned stock."""
+    user_role = session.get("role")
+    if "user_id" not in session or user_role not in ["scme", "super_admin"]:
+        return jsonify({"success": False, "message": "Forbidden: Only DOU or 2_FOD can approve condemnation requests."}), 403
+
+    try:
+        reviewer_name = session.get("username") or "2_FOD"
+        cond_req = CondemnationRequest.query.get(req_id)
+        if not cond_req:
+            return jsonify({"success": False, "message": "Condemnation request not found."}), 404
+        if cond_req.status not in ('pending_dou', 'pending', 'pending_fod'):
+            return jsonify({"success": False, "message": f"Request is already {cond_req.status}."}), 409
+
+        now_dt = datetime.now()
+        updated_info = apply_condemnation_to_track(cond_req, now_dt=now_dt)
+
+        cond_req.status = 'approved'
+        cond_req.fod_reviewed_by = reviewer_name
+        cond_req.fod_reviewed_at = now_dt
+        cond_req.reviewed_by = reviewer_name
+        cond_req.reviewed_at = now_dt
+
+        try:
+            item_name_str = cond_req.item.item_name if cond_req.item else f"Item #{cond_req.item_id}"
+            db.session.add(ActionLog(
+                user_id=session.get("user_id"),
+                username=reviewer_name,
+                role=user_role,
+                action_type="APPROVE",
+                module="Condemnation Board",
+                details=f"{reviewer_name} approved Condemnation No. {cond_req.condemnation_no or cond_req.id} for {cond_req.unit_name} ({item_name_str}: SER {cond_req.req_ser}, PWS {cond_req.req_pws})",
+            ))
+            db.session.add(Notification(
+                title="Condemnation Approved by 2 FOD",
+                message=f"{reviewer_name} approved Condemnation No. {cond_req.condemnation_no or cond_req.id} ({item_name_str}: SER {cond_req.req_ser}, PWS {cond_req.req_pws}). Stock condemned.",
+                sender_name=reviewer_name,
+                target_user=cond_req.unit_name,
+                target_role="unit",
+                item_id=cond_req.item_id,
+            ))
+            if cond_req.parent_dou_name and cond_req.parent_dou_name.lower() != cond_req.unit_name.lower():
+                db.session.add(Notification(
+                    title="Condemnation Approved by 2 FOD",
+                    message=f"{reviewer_name} approved Condemnation No. {cond_req.condemnation_no or cond_req.id} for {cond_req.unit_name} ({item_name_str}).",
+                    sender_name=reviewer_name,
+                    target_user=cond_req.parent_dou_name,
+                    target_role="division_admin",
+                    item_id=cond_req.item_id,
+                ))
+        except Exception:
+            pass
+
+        db.session.commit()
+        return jsonify({
+            "success": True,
+            "message": f"Condemnation No. {cond_req.condemnation_no or cond_req.id} approved by {reviewer_name} and unit stock updated.",
+            "request": cond_req.to_dict(),
+            "updated_stock": updated_info,
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@scme_bp.route('/api/condemnation-requests/<int:req_id>/reject', methods=['POST'])
+def fod_reject_condemnation_request(req_id):
+    """2 FOD / Super Admin rejects a pending condemnation request."""
+    user_role = session.get("role")
+    if "user_id" not in session or user_role not in ["scme", "super_admin"]:
+        return jsonify({"success": False, "message": "Forbidden: Only DOU or 2_FOD can reject condemnation requests."}), 403
+
+    try:
+        reviewer_name = session.get("username") or "2_FOD"
+        data = request.get_json() or {}
+        rejection_reason = (data.get("rejection_reason") or "").strip()[:500]
+
+        cond_req = CondemnationRequest.query.get(req_id)
+        if not cond_req:
+            return jsonify({"success": False, "message": "Condemnation request not found."}), 404
+        if cond_req.status not in ('pending_dou', 'pending', 'pending_fod'):
+            return jsonify({"success": False, "message": f"Request is already {cond_req.status}."}), 409
+
+        now_dt = datetime.now()
+        cond_req.status = 'rejected'
+        cond_req.fod_reviewed_by = reviewer_name
+        cond_req.fod_reviewed_at = now_dt
+        cond_req.reviewed_by = reviewer_name
+        cond_req.reviewed_at = now_dt
+        cond_req.rejection_reason = rejection_reason
+
+        try:
+            item_name_str = cond_req.item.item_name if cond_req.item else f"Item #{cond_req.item_id}"
+            db.session.add(ActionLog(
+                user_id=session.get("user_id"),
+                username=reviewer_name,
+                role=user_role,
+                action_type="REJECT",
+                module="Condemnation Board",
+                details=f"{reviewer_name} rejected Condemnation No. {cond_req.condemnation_no or cond_req.id} for {cond_req.unit_name} ({item_name_str}). Reason: {rejection_reason or 'N/A'}",
+            ))
+            db.session.add(Notification(
+                title="Condemnation Rejected by 2 FOD",
+                message=f"{reviewer_name} rejected Condemnation No. {cond_req.condemnation_no or cond_req.id} ({item_name_str})." + (f" Reason: {rejection_reason}" if rejection_reason else ""),
+                sender_name=reviewer_name,
+                target_user=cond_req.unit_name,
+                target_role="unit",
+                item_id=cond_req.item_id,
+            ))
+        except Exception:
+            pass
+
+        db.session.commit()
+        return jsonify({
+            "success": True,
+            "message": f"Condemnation request {cond_req.condemnation_no or cond_req.id} rejected by {reviewer_name}.",
+            "request": cond_req.to_dict(),
+        }), 200
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"success": False, "message": str(e)}), 500

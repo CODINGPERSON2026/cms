@@ -1,0 +1,333 @@
+{% extends '/base.html' %}
+
+{% block page_title %}Issue Vouchers{% endblock %}
+
+{% block sidebar_nav %}
+<a href="{{ back_url }}" class="nav-item">
+    <i class="fa-solid fa-gauge-high"></i>
+    <span class="nav-tooltip">Dashboard</span>
+</a>
+{% if user_role in ['scme', 'super_admin'] %}
+<a href="/scme/add-stock" class="nav-item">
+    <i class="fa-solid fa-boxes-packing"></i>
+    <span class="nav-tooltip">Add Stock</span>
+</a>
+<a href="/scme/current-stock" class="nav-item">
+    <i class="fa-solid fa-boxes-stacked"></i>
+    <span class="nav-tooltip">Available Stock</span>
+</a>
+<a href="/scme/monthly-reports" class="nav-item">
+    <i class="fa-solid fa-calendar-days"></i>
+    <span class="nav-tooltip">Monthly Reports</span>
+</a>
+{% elif user_role in ['division_admin', 'dou_admin'] %}
+<a href="/division_admin/available-stock" class="nav-item">
+    <i class="fa-solid fa-boxes-stacked"></i>
+    <span class="nav-tooltip">Available Stock</span>
+</a>
+<a href="/division_admin/monthly-reports" class="nav-item">
+    <i class="fa-solid fa-file-invoice"></i>
+    <span class="nav-tooltip">Monthly Reports (DOU)</span>
+</a>
+{% elif user_role == 'unit' %}
+<a href="/unit/available-stock" class="nav-item">
+    <i class="fa-solid fa-boxes-stacked"></i>
+    <span class="nav-tooltip">Available Stock</span>
+</a>
+<a href="/unit/monthly-reports" class="nav-item">
+    <i class="fa-solid fa-file-invoice"></i>
+    <span class="nav-tooltip">Monthly Reports</span>
+</a>
+{% endif %}
+<a href="/vouchers/" class="nav-item active">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
+</a>
+{% endblock %}
+
+{% block content %}
+<style>
+    .vouchers-page {
+        padding: 16px 24px 32px;
+    }
+    .v-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-dim);
+        border-radius: 16px;
+        overflow: hidden;
+        box-shadow: 0 4px 18px rgba(0,0,0,0.03);
+    }
+    .v-card-header {
+        padding: 16px 22px;
+        background: var(--bg-raised);
+        border-bottom: 1px solid var(--border-dim);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+    .v-filter-bar {
+        padding: 14px 22px;
+        border-bottom: 1px solid var(--border-dim);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+    .v-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .v-table th {
+        padding: 12px 14px;
+        background: var(--bg-raised);
+        color: var(--text-secondary);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border-bottom: 1px solid var(--border-dim);
+    }
+    .v-table td {
+        padding: 12px 14px;
+        font-size: 0.85rem;
+        color: var(--text-primary);
+        border-bottom: 1px solid var(--border-dim);
+        vertical-align: middle;
+    }
+    .v-table tbody tr:hover {
+        background: var(--accent-muted);
+    }
+    .voucher-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(2, 132, 199, 0.12);
+        color: #0284c7;
+        border: 1px solid rgba(2, 132, 199, 0.28);
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-weight: 800;
+        font-size: 0.8rem;
+    }
+</style>
+
+<div class="vouchers-page">
+    <div class="v-card">
+        <div class="v-card-header">
+            <div class="d-flex align-items-center gap-3">
+                <span style="width: 38px; height: 38px; border-radius: 10px; background: var(--accent-muted); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 1.1rem;">
+                    <i class="fa-solid fa-receipt"></i>
+                </span>
+                <div>
+                    <h4 class="mb-0 fw-bold" style="font-size: 1.1rem; color: var(--text-primary);">Issue Vouchers Register</h4>
+                    <small style="color: var(--text-secondary);">Auto-generated issue vouchers for items issued to units</small>
+                </div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-primary" style="font-size: 0.78rem; padding: 6px 12px;" id="voucherCountBadge">
+                    {{ vouchers|length }} Vouchers
+                </span>
+                <a href="{{ back_url }}" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px; font-weight: 600;">
+                    <i class="fa-solid fa-arrow-left me-1"></i> Back
+                </a>
+            </div>
+        </div>
+
+        <div class="v-filter-bar">
+            <input type="text" id="voucherSearchInput" class="form-control form-control-sm" placeholder="Search Voucher No., Item, Unit..." style="max-width: 280px; border-radius: 8px;">
+            <select id="voucherUnitFilter" class="form-select form-select-sm" style="max-width: 220px; border-radius: 8px;">
+                <option value="">All Receiving Units</option>
+                {% for u in units %}
+                <option value="{{ u|lower }}">{{ u|replace('_', ' ') }}</option>
+                {% endfor %}
+            </select>
+            <select id="voucherChannelFilter" class="form-select form-select-sm" style="max-width: 200px; border-radius: 8px;">
+                <option value="">All Issue Modes</option>
+                <option value="DIRECT_ISSUE">Direct Issue</option>
+                <option value="ECC_ISSUE">ECC Issue</option>
+                <option value="DOU_ISSUE">DOU Issue</option>
+                <option value="SCME_ISSUE">SCME Issue</option>
+            </select>
+            <button type="button" id="clearVoucherFilters" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px;">
+                <i class="fa-solid fa-rotate-left me-1"></i> Clear
+            </button>
+        </div>
+
+        <div class="table-responsive">
+            <table class="v-table">
+                <thead>
+                    <tr>
+                        <th>Voucher No.</th>
+                        <th>Date &amp; Time</th>
+                        <th>Issued By</th>
+                        <th>Issued To (Unit)</th>
+                        <th>Item</th>
+                        <th class="text-center">SER</th>
+                        <th class="text-center">PWS</th>
+                        <th class="text-center">Total</th>
+                        <th>Mode</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="vouchersTableBody">
+                    {% for v in vouchers %}
+                    <tr class="voucher-row"
+                        data-search="{{ (v.voucher_no ~ ' ' ~ v.item_name ~ ' ' ~ v.issued_by ~ ' ' ~ v.received_by)|lower }}"
+                        data-unit="{{ (v.received_by or '')|lower }}"
+                        data-channel="{{ v.issue_channel or '' }}">
+                        <td>
+                            <span class="voucher-pill">
+                                <i class="fa-solid fa-file-invoice"></i>
+                                {{ v.voucher_no }}
+                            </span>
+                        </td>
+                        <td style="font-size: 0.8rem; color: var(--text-secondary);">
+                            {{ v.issued_at.strftime('%d %b %Y, %H:%M') if v.issued_at else '' }}
+                        </td>
+                        <td style="font-weight: 600;">{{ (v.issued_by or '')|replace('_', ' ') }}</td>
+                        <td style="font-weight: 700; color: var(--accent);">{{ (v.received_by or '')|replace('_', ' ') }}</td>
+                        <td style="font-weight: 600;">{{ v.item_name }}</td>
+                        <td class="text-center fw-bold" style="color: #10b981;">{{ v.ser_qty }}</td>
+                        <td class="text-center fw-bold" style="color: #f59e0b;">{{ v.pws_qty }}</td>
+                        <td class="text-center fw-bold" style="color: #0284c7;">{{ v.total_qty }}</td>
+                        <td>
+                            <span class="badge bg-secondary bg-opacity-10 text-secondary border" style="font-size: 0.72rem;">
+                                {{ (v.issue_channel or 'ISSUE')|replace('_', ' ') }}
+                            </span>
+                        </td>
+                        <td class="text-end" style="white-space: nowrap;">
+                            <div class="d-inline-flex align-items-center gap-1 justify-content-end">
+                                {% if can_delete %}
+                                <button type="button" class="btn btn-sm btn-outline-danger delete-voucher-btn"
+                                        data-id="{{ v.id }}"
+                                        data-voucher-no="{{ v.voucher_no }}"
+                                        style="border-radius: 7px; font-weight: 600; font-size: 0.76rem;"
+                                        title="Delete Voucher">
+                                    <i class="fa-solid fa-trash me-1"></i> Delete
+                                </button>
+                                {% endif %}
+                                <button type="button" class="btn btn-sm btn-outline-primary preview-voucher-btn"
+                                        data-voucher='{{ v.to_dict()|tojson }}'
+                                        style="border-radius: 7px; font-weight: 600; font-size: 0.76rem;">
+                                    <i class="fa-solid fa-eye me-1"></i> View / Print
+                                </button>
+                                <a href="/vouchers/view/{{ v.id }}" target="_blank" class="btn btn-sm btn-outline-secondary"
+                                   style="border-radius: 7px; font-weight: 600; font-size: 0.76rem;" title="Open Printable Page">
+                                    <i class="fa-solid fa-print"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="10" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-receipt d-block mb-2" style="font-size: 2rem; opacity: 0.4;"></i>
+                            No issue vouchers generated yet. Issue an item to a unit to generate a voucher automatically.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const searchInput = document.getElementById('voucherSearchInput');
+    const unitSelect = document.getElementById('voucherUnitFilter');
+    const channelSelect = document.getElementById('voucherChannelFilter');
+    const clearBtn = document.getElementById('clearVoucherFilters');
+    const countBadge = document.getElementById('voucherCountBadge');
+    const rows = Array.from(document.querySelectorAll('#vouchersTableBody .voucher-row'));
+
+    function filterVouchers() {
+        const q = (searchInput.value || '').trim().toLowerCase();
+        const u = (unitSelect.value || '').trim().toLowerCase();
+        const ch = (channelSelect.value || '').trim();
+        let visible = 0;
+
+        rows.forEach(row => {
+            if (!row.isConnected) return;
+            const matchQ = !q || (row.dataset.search || '').includes(q);
+            const matchU = !u || (row.dataset.unit || '') === u;
+            const matchCh = !ch || (row.dataset.channel || '') === ch;
+            const show = matchQ && matchU && matchCh;
+            row.style.display = show ? '' : 'none';
+            if (show) visible++;
+        });
+        if (countBadge) countBadge.textContent = `${visible} Vouchers`;
+    }
+
+    if (searchInput) searchInput.addEventListener('input', filterVouchers);
+    if (unitSelect) unitSelect.addEventListener('change', filterVouchers);
+    if (channelSelect) channelSelect.addEventListener('change', filterVouchers);
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            searchInput.value = '';
+            unitSelect.value = '';
+            channelSelect.value = '';
+            filterVouchers();
+        });
+    }
+
+    document.querySelectorAll('.preview-voucher-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            try {
+                const v = JSON.parse(this.getAttribute('data-voucher'));
+                if (window.showIssueVoucherModal) {
+                    window.showIssueVoucherModal(v);
+                }
+            } catch (err) {
+                console.error('Failed to open voucher modal:', err);
+            }
+        });
+    });
+
+    document.querySelectorAll('.delete-voucher-btn').forEach(btn => {
+        btn.addEventListener('click', function () {
+            const id = this.getAttribute('data-id');
+            const voucherNo = this.getAttribute('data-voucher-no') || '';
+            if (!confirm(`Are you sure you want to delete Issue Voucher ${voucherNo}? This will also remove the issue transaction and restore the stock.`)) {
+                return;
+            }
+            const row = this.closest('tr');
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = csrfMeta ? csrfMeta.content : '';
+            this.disabled = true;
+
+            fetch(`/vouchers/api/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRFToken': csrfToken
+                }
+            })
+            .then(res => res.json().then(data => ({ ok: res.ok, data })))
+            .then(({ ok, data }) => {
+                if (ok && data.success) {
+                    if (row) row.remove();
+                    filterVouchers();
+                    if (window.Notify && window.Notify.success) {
+                        Notify.success(data.message || 'Voucher deleted.');
+                    }
+                } else {
+                    this.disabled = false;
+                    const msg = (data && data.message) || 'Failed to delete voucher.';
+                    if (window.Notify && window.Notify.error) Notify.error(msg);
+                    else alert(msg);
+                }
+            })
+            .catch(err => {
+                console.error('Delete voucher error:', err);
+                this.disabled = false;
+                alert('An error occurred while deleting the voucher.');
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

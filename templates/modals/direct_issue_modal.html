@@ -428,10 +428,18 @@
                     onDouChange();
                 }
 
-                // Reload page or refresh table if available
-                setTimeout(() => {
-                    window.location.reload();
-                }, 1000);
+                // Reload page or show generated issue voucher first
+                if (data.voucher && window.showIssueVoucherModal) {
+                    window.showIssueVoucherModal(data.voucher, {
+                        onClose: function () {
+                            window.location.reload();
+                        }
+                    });
+                } else {
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                }
             } else {
                 if (window.Notify && window.Notify.error) {
                     Notify.error(data.message || "Failed to issue stock.");

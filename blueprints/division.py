@@ -1,7 +1,7 @@
 from imports import *
 from extensions import db, csrf
 from models import LoginUser, Notification
-from models.our_items import OurItems, ItemRequestTable, Strength, ScmeItems, ScmeIssuedItems, Units, Divs, TrackUnitItems, Transactions, UnitTpsStock, ItemAuth, CondemnationRequest
+from models.our_items import OurItems, ItemRequestTable, Strength, ScmeItems, ScmeIssuedItems, Units, Divs, TrackUnitItems, Transactions, UnitTpsStock, ItemAuth, CondemnationRequest, IssueVoucher, create_issue_voucher, apply_condemnation_to_track
 from models.org_ladder import OrgLadder
 from validation import get_parent_admin,has_special_characters
 from datetime import datetime, timezone, timedelta
@@ -27,19 +27,22 @@ def _ensure_track_unit_items_migrated():
             except Exception:
                 pass
 
-        # Ensure salvage_rv and destruction_certificate exist in condemnation_requests table
+        # Ensure condemnation_requests workflow columns exist
         try:
             cond_cols = [c[0] for c in db.session.execute(text("DESCRIBE `condemnation_requests`;")).fetchall()]
-            if "salvage_rv" not in cond_cols:
-                try:
-                    db.session.execute(text("ALTER TABLE `condemnation_requests` ADD COLUMN `salvage_rv` TINYINT(1) DEFAULT 0 NOT NULL;"))
-                except Exception:
-                    pass
-            if "destruction_certificate" not in cond_cols:
-                try:
-                    db.session.execute(text("ALTER TABLE `condemnation_requests` ADD COLUMN `destruction_certificate` TINYINT(1) DEFAULT 0 NOT NULL;"))
-                except Exception:
-                    pass
+            for col_name, col_def in [
+                ("salvage_rv", "TINYINT(1) DEFAULT 0 NOT NULL"),
+                ("destruction_certificate", "TINYINT(1) DEFAULT 0 NOT NULL"),
+                ("dou_reviewed_by", "VARCHAR(255) NULL"),
+                ("dou_reviewed_at", "DATETIME NULL"),
+                ("fod_reviewed_by", "VARCHAR(255) NULL"),
+                ("fod_reviewed_at", "DATETIME NULL"),
+            ]:
+                if col_name not in cond_cols:
+                    try:
+                        db.session.execute(text(f"ALTER TABLE `condemnation_requests` ADD COLUMN `{col_name}` {col_def};"))
+                    except Exception:
+                        pass
         except Exception:
             pass
 
@@ -524,6 +527,16 @@ def dou_monthly_reports():
     )
 
 
+@div_bp.route('/available-stock', methods=['GET'])
+def available_stock_page():
+    if "user_id" not in session:
+        return redirect('/')
+    user = LoginUser.query.get(session["user_id"])
+    from stock_helpers import build_dou_available_stock_context
+    ctx = build_dou_available_stock_context(user)
+    return render_template('/scme_dashboard/current_stock.html', **ctx)
+
+
 @div_bp.route('/')
 def div_home():
     if "user_id" not in session:
@@ -886,6 +899,21 @@ def div_home():
             if si.unit_name and si.unit_authorized is not None:
                 sub_issued_auth_map[(si.unit_name.lower().strip().replace('_', ' '), si.item_id)] = si.unit_authorized
 
+        # Pre-load UnitTpsStock per (unit, item_id) so we can calculate unit spare = held - tps
+        sub_tps_map = {}
+        tps_sub_rows = db.session.query(
+            UnitTpsStock.unit_name,
+            UnitTpsStock.item_id,
+            db.func.sum(UnitTpsStock.tps_ser).label("s"),
+            db.func.sum(UnitTpsStock.tps_pws).label("p"),
+        ).filter(
+            db.func.lower(db.func.trim(UnitTpsStock.unit_name)).in_(clean_sub_names)
+        ).group_by(UnitTpsStock.unit_name, UnitTpsStock.item_id).all()
+        for t_row in tps_sub_rows:
+            if t_row.unit_name and t_row.item_id:
+                uk_t = t_row.unit_name.lower().strip().replace('_', ' ')
+                sub_tps_map[(uk_t, t_row.item_id)] = int(t_row.s or 0) + int(t_row.p or 0)
+
         # Iterate through each subordinate unit and catalog item
         for u_name in sub_names_list:
             if not u_name:
@@ -913,6 +941,8 @@ def div_home():
                     auth = (track_rec.auth if track_rec else 0) or 0
 
                 stk_info = _calculate_sub_unit_stock(track_rec, recd_list, issd_list, auth)
+                tps_tot_u = sub_tps_map.get((norm_u, iid), 0)
+                spare_u = max(0, (stk_info["held"] or 0) - tps_tot_u)
 
                 unit_equipment_map[u_name].append({
                     "id": track_rec.id if track_rec else None,
@@ -920,6 +950,8 @@ def div_home():
                     "item_name": it.item_name,
                     "authorized": stk_info["auth"],
                     "held": stk_info["held"],
+                    "tps_total": tps_tot_u,
+                    "spare": spare_u,
                     "ser": stk_info["ser"],
                     "pws": stk_info["pws"],
                     "condemned_ser": stk_info["cond_ser"],
@@ -945,12 +977,16 @@ def div_home():
                     issd_list = sub_trans_issd_map.get((norm_u, iid), [])
                     auth = sub_auth_map.get((norm_u, iid), tr.auth or 0)
                     stk_info = _calculate_sub_unit_stock(tr, recd_list, issd_list, auth)
+                    tps_tot_u = sub_tps_map.get((norm_u, iid), 0)
+                    spare_u = max(0, (stk_info["held"] or 0) - tps_tot_u)
                     unit_equipment_map[u_name].append({
                         "id": tr.id,
                         "item_id": iid,
                         "item_name": i_name,
                         "authorized": stk_info["auth"],
                         "held": stk_info["held"],
+                        "tps_total": tps_tot_u,
+                        "spare": spare_u,
                         "ser": stk_info["ser"],
                         "pws": stk_info["pws"],
                         "condemned_ser": stk_info["cond_ser"],
@@ -1023,7 +1059,18 @@ def div_home():
 
     total_stock_held = sum(r["stock_total"] for r in stock_records) or 0
 
-    # Collect items that are held/issued to at least one subordinate unit under this division
+    # Build DOU spare stock lookup by item_name for the Item Distribution wheel
+    dou_spare_map = {}
+    for sr in stock_records:
+        iname = sr.get("item_name")
+        if iname:
+            dou_spare_map[iname] = {
+                "total": int(sr.get("available_res", 0) or 0),
+                "ser": int(sr.get("available_ser", 0) or 0),
+                "pws": int(sr.get("available_pws", 0) or 0),
+            }
+
+    # Collect items that are held/issued to at least one subordinate unit OR held in DOU spare
     issued_unit_items = []
     seen_item_names = set()
     for u_name, items_list in unit_equipment_map.items():
@@ -1032,6 +1079,11 @@ def div_home():
             if i_name and i_name not in seen_item_names:
                 seen_item_names.add(i_name)
                 issued_unit_items.append({"item_id": it["item_id"], "item_name": i_name})
+    for sr in stock_records:
+        i_name = sr.get("item_name")
+        if i_name and (sr.get("available_res", 0) or 0) > 0 and i_name not in seen_item_names:
+            seen_item_names.add(i_name)
+            issued_unit_items.append({"item_id": sr.get("item_id"), "item_name": i_name})
 
     issued_unit_items.sort(key=lambda x: x["item_name"])
 
@@ -1184,6 +1236,8 @@ def div_home():
         critical_alert_items=critical_alert_items,
         total_stock_held=total_stock_held,
         stock_records=stock_records,
+        dou_spare_map=dou_spare_map,
+        current_dou_name=current_dou_name,
         unit_equipment_map=unit_equipment_map,
         issued_unit_items=issued_unit_items,
         daily_trend_labels=daily_trend_labels,
@@ -1813,6 +1867,25 @@ def issue_item():
             timestamp=now_dt
         )
         db.session.add(trans_rec)
+        db.session.flush()
+
+        item_obj_for_voucher = ScmeItems.query.get(item_id)
+        voucher = create_issue_voucher(
+            issued_by=user.username or "Division",
+            received_by=unit_name,
+            item=item_obj_for_voucher or item_id,
+            ser_qty=val_ser,
+            pws_qty=val_pws,
+            total_qty=val_qty,
+            scale=val_scale or (track_rec.scale if track_rec else ""),
+            stock_type="FREE STK",
+            a_u=issued_rec.a_u if issued_rec else "Nos",
+            issue_channel="DOU_ISSUE",
+            remarks=f"Issued by DOU ({user.username or 'Division'}) to {unit_name}",
+            transaction_id=trans_rec.id,
+            issued_by_user_id=session.get("user_id"),
+            issued_at=now_dt,
+        )
 
         # Send Notification to target Unit
         try:
@@ -1852,7 +1925,8 @@ def issue_item():
 
         return jsonify({
             "success": True,
-            "message": f"Successfully issued {val_qty} unit(s) ({val_ser} SER, {val_pws} PWS) of '{item_name}' to {unit_name}.",
+            "message": f"Successfully issued {val_qty} unit(s) ({val_ser} SER, {val_pws} PWS) of '{item_name}' to {unit_name}. Voucher: {voucher.voucher_no}",
+            "voucher": voucher.to_dict(),
             "item_id": item_id,
             "new_total_stock": new_total_stock,
             "new_item_reserve": (res_ser_now + res_pws_now),
@@ -1889,33 +1963,10 @@ def list_condemnation_requests():
 
         reqs = CondemnationRequest.query.filter(
             db.func.lower(db.func.trim(CondemnationRequest.parent_dou_name)).in_(dou_name_lowers)
-        ).order_by(CondemnationRequest.created_at.desc()).all()
+        ).order_by(CondemnationRequest.created_at.desc(), CondemnationRequest.id.desc()).all()
 
-        result = []
-        for r in reqs:
-            item_name = r.item.item_name if r.item else f"Item #{r.item_id}"
-            result.append({
-                "id": r.id,
-                "unit_name": r.unit_name,
-                "item_id": r.item_id,
-                "item_name": item_name,
-                "condemnation_no": r.condemnation_no or "",
-                "pdf_filename": r.pdf_filename or "",
-                "pdf_original_name": r.pdf_original_name or "",
-                "pdf_url": f"/condemnation/pdf/{r.pdf_filename}" if r.pdf_filename else "",
-                "req_ser": r.req_ser,
-                "req_pws": r.req_pws,
-                "salvage_rv": bool(r.salvage_rv),
-                "destruction_certificate": bool(r.destruction_certificate),
-                "reason": r.reason or "",
-                "status": r.status,
-                "rejection_reason": r.rejection_reason or "",
-                "reviewed_by": r.reviewed_by or "",
-                "reviewed_at": r.reviewed_at.strftime("%d-%m-%Y %H:%M") if r.reviewed_at else "",
-                "created_at": r.created_at.strftime("%d-%m-%Y") if r.created_at else ""
-            })
-
-        pending_count = sum(1 for r in result if r["status"] == "pending")
+        result = [r.to_dict() for r in reqs]
+        pending_count = sum(1 for r in result if r["status"] == "pending_dou")
         return jsonify({"success": True, "requests": result, "pending_count": pending_count}), 200
 
     except Exception as e:
@@ -1926,55 +1977,63 @@ def list_condemnation_requests():
 @div_bp.route('/api/condemnation-requests/<int:req_id>/approve', methods=['POST'])
 def approve_condemnation_request(req_id):
     """
-    DOU approves a pending condemnation request.
-    Accumulates req_ser/req_pws into TrackUnitItems.condemned_ser/pws for that unit+item.
+    DOU approves a pending_dou condemnation request and applies condemned stock to TrackUnitItems.
+    Strictly restricted to DOU (division_admin/dou_admin) or FOD/Admin (scme/super_admin) — never unit.
     """
     if "user_id" not in session:
         return jsonify({"success": False, "message": "Unauthorized"}), 401
 
     try:
         user = LoginUser.query.get(session["user_id"])
+        role = (session.get("role") or (user.role if user else "") or "").strip()
+        if role not in ("division_admin", "dou_admin", "scme", "super_admin") or (user and (user.role or "").lower() == "unit"):
+            return jsonify({"success": False, "message": "Forbidden: Only DOU or FOD can approve condemnation requests."}), 403
+
         reviewer_name = (user.org.name if user.org else None) or user.username or "DOU"
+        dou_lowers = {
+            reviewer_name.strip().lower(),
+            reviewer_name.strip().replace('_', ' ').lower(),
+            reviewer_name.strip().replace(' ', '_').lower(),
+        }
 
         cond_req = CondemnationRequest.query.get(req_id)
         if not cond_req:
             return jsonify({"success": False, "message": "Request not found."}), 404
-        if cond_req.status != 'pending':
+        if role in ("division_admin", "dou_admin") and (cond_req.parent_dou_name or "").strip().lower() not in dou_lowers:
+            return jsonify({"success": False, "message": "Forbidden: Request belongs to another DOU."}), 403
+        if cond_req.status not in ('pending_dou', 'pending'):
             return jsonify({"success": False, "message": f"Request is already {cond_req.status}."}), 409
 
-        u_name = cond_req.unit_name.strip()
-        unit_name_lowers = [
-            u_name.lower(),
-            u_name.replace('_', ' ').lower(),
-            u_name.replace(' ', '_').lower()
-        ]
-
-        track_rec = TrackUnitItems.query.filter(
-            db.func.lower(db.func.trim(TrackUnitItems.unit_name)).in_(unit_name_lowers),
-            TrackUnitItems.item_id == cond_req.item_id
-        ).first()
-
-        if track_rec:
-            # ACCUMULATE: add newly approved quantities to existing condemned amounts
-            track_rec.condemned_ser = (track_rec.condemned_ser or 0) + cond_req.req_ser
-            track_rec.condemned_pws = (track_rec.condemned_pws or 0) + cond_req.req_pws
-            track_rec.condemnation_date = datetime.now()
-        else:
-            track_rec = TrackUnitItems(
-                unit_name=u_name,
-                item_id=cond_req.item_id,
-                condemned_ser=cond_req.req_ser,
-                condemned_pws=cond_req.req_pws,
-                condemnation_date=datetime.now()
-            )
-            db.session.add(track_rec)
+        now_dt = datetime.now()
+        updated_info = apply_condemnation_to_track(cond_req, now_dt=now_dt)
 
         cond_req.status = 'approved'
+        cond_req.dou_reviewed_by = reviewer_name
+        cond_req.dou_reviewed_at = now_dt
         cond_req.reviewed_by = reviewer_name
-        cond_req.reviewed_at = datetime.now()
+        cond_req.reviewed_at = now_dt
+
+        # Notify Unit and 2_FOD for visibility
+        try:
+            item_name_str = cond_req.item.item_name if cond_req.item else f"Item #{cond_req.item_id}"
+            db.session.add(Notification(
+                title="Condemnation Approved by DOU",
+                message=f"Your Condemnation No. {cond_req.condemnation_no or cond_req.id} ({item_name_str}: SER {cond_req.req_ser}, PWS {cond_req.req_pws}) has been approved by {reviewer_name} and stock condemned.",
+                sender_name=reviewer_name,
+                target_user=cond_req.unit_name,
+                target_role="unit",
+                item_id=cond_req.item_id,
+            ))
+        except Exception as ne:
+            print("Notification insert notice:", ne)
 
         db.session.commit()
-        return jsonify({"success": True, "message": "Condemnation request approved and stock updated."}), 200
+        return jsonify({
+            "success": True,
+            "message": "Condemnation request approved by DOU and unit stock updated.",
+            "request": cond_req.to_dict(),
+            "updated_stock": updated_info,
+        }), 200
 
     except Exception as e:
         db.session.rollback()
@@ -1984,13 +2043,22 @@ def approve_condemnation_request(req_id):
 
 @div_bp.route('/api/condemnation-requests/<int:req_id>/reject', methods=['POST'])
 def reject_condemnation_request(req_id):
-    """DOU rejects a pending condemnation request with an optional reason."""
+    """DOU rejects a pending_dou condemnation request with an optional reason. Never allowed for unit role."""
     if "user_id" not in session:
         return jsonify({"success": False, "message": "Unauthorized"}), 401
 
     try:
         user = LoginUser.query.get(session["user_id"])
+        role = (session.get("role") or (user.role if user else "") or "").strip()
+        if role not in ("division_admin", "dou_admin", "scme", "super_admin") or (user and (user.role or "").lower() == "unit"):
+            return jsonify({"success": False, "message": "Forbidden: Only DOU or FOD can reject condemnation requests."}), 403
+
         reviewer_name = (user.org.name if user.org else None) or user.username or "DOU"
+        dou_lowers = {
+            reviewer_name.strip().lower(),
+            reviewer_name.strip().replace('_', ' ').lower(),
+            reviewer_name.strip().replace(' ', '_').lower(),
+        }
 
         data = request.get_json() or {}
         rejection_reason = (data.get("rejection_reason") or "").strip()[:500]
@@ -1998,16 +2066,34 @@ def reject_condemnation_request(req_id):
         cond_req = CondemnationRequest.query.get(req_id)
         if not cond_req:
             return jsonify({"success": False, "message": "Request not found."}), 404
-        if cond_req.status != 'pending':
+        if role in ("division_admin", "dou_admin") and (cond_req.parent_dou_name or "").strip().lower() not in dou_lowers:
+            return jsonify({"success": False, "message": "Forbidden: Request belongs to another DOU."}), 403
+        if cond_req.status not in ('pending_dou', 'pending'):
             return jsonify({"success": False, "message": f"Request is already {cond_req.status}."}), 409
 
+        now_dt = datetime.now()
         cond_req.status = 'rejected'
+        cond_req.dou_reviewed_by = reviewer_name
+        cond_req.dou_reviewed_at = now_dt
         cond_req.reviewed_by = reviewer_name
-        cond_req.reviewed_at = datetime.now()
+        cond_req.reviewed_at = now_dt
         cond_req.rejection_reason = rejection_reason
 
+        try:
+            item_name_str = cond_req.item.item_name if cond_req.item else f"Item #{cond_req.item_id}"
+            db.session.add(Notification(
+                title="Condemnation Request Rejected by DOU",
+                message=f"{reviewer_name} rejected Condemnation No. {cond_req.condemnation_no or cond_req.id} ({item_name_str})." + (f" Reason: {rejection_reason}" if rejection_reason else ""),
+                sender_name=reviewer_name,
+                target_user=cond_req.unit_name,
+                target_role="unit",
+                item_id=cond_req.item_id,
+            ))
+        except Exception as ne:
+            print("Notification insert notice:", ne)
+
         db.session.commit()
-        return jsonify({"success": True, "message": "Condemnation request rejected."}), 200
+        return jsonify({"success": True, "message": "Condemnation request rejected by DOU.", "request": cond_req.to_dict()}), 200
 
     except Exception as e:
         db.session.rollback()

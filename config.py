@@ -9,7 +9,7 @@ class Config:
     SQLALCHEMY_DATABASE_URI = URL.create(
         drivername="mysql+pymysql",
         username="root",
-        password="yawar@123",
+        password="qaz123QAZ!@#",
         host="127.0.0.1",
         port=3306,
         database="cms",

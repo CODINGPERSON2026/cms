@@ -3,6 +3,8 @@ from imports import *
 from extensions import csrf
 # from blueprints.chatbot import chatbot_bp  # Disabled: no Ollama model required
 from blueprints.notifications import notifications_bp
+from blueprints.vouchers import vouchers_bp
+from blueprints.corps15c import corps15c_bp
 
 def create_app():
     app = Flask(__name__)
@@ -80,6 +82,10 @@ def create_app():
                     ('rejection_reason', 'VARCHAR(500) NULL'),
                     ('reviewed_by',      'VARCHAR(255) NULL'),
                     ('reviewed_at',      'DATETIME NULL'),
+                    ('dou_reviewed_by',  'VARCHAR(255) NULL'),
+                    ('dou_reviewed_at',  'DATETIME NULL'),
+                    ('fod_reviewed_by',  'VARCHAR(255) NULL'),
+                    ('fod_reviewed_at',  'DATETIME NULL'),
                     ('requested_by_user_id', 'INT NULL'),
                     ('condemnation_no',  'VARCHAR(100) NULL'),
                     ('pdf_filename',     'VARCHAR(255) NULL'),
@@ -109,13 +115,24 @@ def create_app():
                     username="ORD_BR",
                     password="123",
                     role="ORD_BR",
-                    org_id=2
+                    org_id=6
                 )
                 db.session.add(new_user)
                 db.session.commit()
                 print("Auto-seed notice: ORD_BR user initialized.")
+
+            corps_15c_user = LoginUser.query.filter_by(username="15C").first()
+            if not corps_15c_user:
+                db.session.add(LoginUser(
+                    username="15C",
+                    password="123",
+                    role="corps_15c",
+                    org_id=1
+                ))
+                db.session.commit()
+                print("Auto-seed notice: 15C user initialized.")
         except Exception as e:
-            print("Auto-seed ORD_BR notice:", e)
+            print("Auto-seed user notice:", e)
 
     app.register_blueprint(login_bp)
     app.register_blueprint(unit_bp)
@@ -126,6 +143,8 @@ def create_app():
     app.register_blueprint(scme_bp)
     app.register_blueprint(logs_bp)
     app.register_blueprint(notifications_bp)
+    app.register_blueprint(vouchers_bp)
+    app.register_blueprint(corps15c_bp)
     
     # chatbot blueprint (disabled: no Ollama 3.2 model required)
     # app.register_blueprint(chatbot_bp, url_prefix='/chatbot')
@@ -153,6 +172,8 @@ def create_app():
         route = session.get('role', '')
         if route == "ORD_BR":
             return redirect("/scme")
+        if route == "corps_15c":
+            return redirect("/15c/")
         return redirect(f'/{route}')
     
     @app.route("/ORD_BR")
@@ -160,6 +181,12 @@ def create_app():
         if "user_id" not in session:
             return redirect("/auth/login")
         return redirect("/scme")
+
+    @app.route("/corps_15c")
+    def corps_15c_redirect():
+        if "user_id" not in session:
+            return redirect("/auth/login")
+        return redirect("/15c/")
     
     @app.route("/incoming-requests")
     def incoming_requests():
@@ -172,7 +199,7 @@ def create_app():
             "current_role": role,
             "current_user_id": session.get("user_id"),
             "current_username": session.get("username"),
-            "is_read_only": (role == "ORD_BR")
+            "is_read_only": (role in ("ORD_BR", "corps_15c"))
         }
     
     
@@ -183,7 +210,7 @@ def create_app():
 app = create_app()
 
 if __name__ == "__main__":
-    app.run(port=5000,debug = True)
+    app.run(port=5001,debug = True)
 # ECC Monthly Summary: Both Previous Month and Issued During Month now use real transactions table queries
 
 

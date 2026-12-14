@@ -19,6 +19,10 @@
     <i class="fa-solid fa-calendar-days"></i>
     <span class="nav-tooltip">Monthly Reports</span>
 </a>
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
+</a>
 <!-- <a href="/logs/" class="nav-item">
     <i class="fa-solid fa-clock-rotate-left"></i>
     <span class="nav-tooltip">Activity Logs</span>
@@ -85,12 +89,18 @@
     }
 
     .form-label-custom {
+        display: flex;
+        align-items: center;
+        gap: 4px;
         font-weight: 700;
-        font-size: 0.82rem;
+        font-size: 0.78rem;
+        line-height: 1.25;
+        min-height: 20px;
         color: var(--text-secondary);
         text-transform: uppercase;
         letter-spacing: 0.5px;
-        margin-bottom: 6px;
+        margin-bottom: 8px;
+        white-space: nowrap;
     }
 
     .form-control-custom, .form-select-custom {
@@ -98,10 +108,33 @@
         border: 1px solid var(--border-dim);
         color: var(--text-primary);
         border-radius: 10px;
-        padding: 10px 14px;
-        font-size: 0.9rem;
+        height: 44px;
+        padding: 0 14px;
+        font-size: 0.92rem;
+        line-height: 1.4;
         font-weight: 600;
-        transition: border-color 0.2s, box-shadow 0.2s;
+        transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+    }
+
+    .form-select-custom {
+        padding-right: 2.25rem;
+    }
+
+    .form-control-custom::placeholder {
+        color: var(--text-secondary);
+        opacity: 0.65;
+        font-weight: 500;
+    }
+
+    input[type="number"].form-control-custom {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .form-control-readonly {
+        background: var(--bg-raised);
+        cursor: not-allowed;
+        font-weight: 700;
+        color: var(--accent);
     }
 
     .form-control-custom:focus, .form-select-custom:focus {
@@ -228,6 +261,72 @@
     .btn-close-theme:hover {
         color: var(--text-primary) !important;
     }
+
+    /* ── Top Action Button & Smooth Form Transition ── */
+    .btn-add-new-item {
+        background: rgba(2, 132, 199, 0.12);
+        color: #0284c7;
+        border: 1px solid rgba(2, 132, 199, 0.3);
+        font-weight: 700;
+        padding: 9px 18px;
+        border-radius: 12px;
+        font-size: 0.88rem;
+        transition: all 0.2s ease;
+    }
+
+    .btn-add-new-item:hover {
+        background: #0284c7;
+        color: #ffffff;
+        box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+        transform: translateY(-1px);
+    }
+
+    .btn-back-stock {
+        background: var(--bg-raised);
+        color: var(--text-primary);
+        border: 1px solid var(--border-dim);
+        font-weight: 700;
+        padding: 8px 16px;
+        border-radius: 12px;
+        font-size: 0.86rem;
+        transition: all 0.2s ease;
+    }
+
+    .btn-back-stock:hover {
+        background: var(--border-dim);
+        color: var(--text-primary);
+        transform: translateY(-1px);
+    }
+
+    .form-panel-collapse {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transform: translateY(12px) scale(0.99);
+        transition: grid-template-rows 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                    opacity 0.28s ease,
+                    transform 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+                    margin-bottom 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+        margin-bottom: 0;
+    }
+
+    .form-panel-collapse.is-active {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        transform: translateY(0) scale(1);
+        pointer-events: auto;
+        margin-bottom: 28px;
+    }
+
+    .form-panel-inner {
+        overflow: hidden;
+        min-height: 0;
+    }
+
+    .form-panel-collapse.is-active .glass-card {
+        margin-bottom: 0;
+    }
 </style>
 {% endblock %}
 
@@ -251,130 +350,195 @@
       {% endif %}
     {% endwith %}
 
-    <!-- ── FORM CARD ── -->
-    <div class="glass-card">
-        <div class="d-flex justify-content-between align-items-center mb-4 pb-3" style="border-bottom: 1px solid var(--border-dim);">
-            <h3 class="card-header-title mb-0">
-                <i class="fa-solid fa-boxes-packing" style="color: var(--accent);"></i>
-                Add FOD Stock Entry
-            </h3>
-            <div class="d-flex align-items-center gap-2">
-                <a href="/scme/current-stock" class="btn btn-current-stock d-flex align-items-center gap-2">
-                    <i class="fa-solid fa-boxes-stacked"></i>
-                    <span>View Current Stock</span>
-                    <span class="badge rounded-pill bg-primary ms-1" style="font-size: 0.78rem;">{{ total_fod_qty if total_fod_qty is defined else 0 }}</span>
-                </a>
-            </div>
-        </div>
-
-        <form action="/scme/add-stock" method="POST">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            
-            <div class="row g-4">
-                <!-- 1. Voucher No. -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">Voucher No. <span class="text-danger">*</span></label>
-                    <input type="text" name="voucher_no" id="voucherNoInput" class="form-control form-control-custom" placeholder="e.g. VCH-2026-001" required autocomplete="off">
-                    <div id="voucherError" class="text-danger mt-1 fw-bold" style="display: none; font-size: 0.85rem;">This voucher number already exists</div>
-                </div>
-
-                <!-- 2. CAT (Category Dropdown) -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">CAT (Category) <span class="text-danger">*</span></label>
-                    <select name="category" id="stockCategorySelect" class="form-select form-select-custom" required>
-                        <option value="">-- Select Category --</option>
-                        {% for cat in categories %}
-                            <option value="{{ cat }}">{{ cat }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <!-- 3. Item Name (Dropdown) -->
-                <div class="col-md-6">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="form-label-custom mb-0">Item Name <span class="text-danger">*</span></label>
-                        <span id="itemStockIndicator" class="live-stock-badge" style="display: none;">
-                            <i class="fa-solid fa-cubes"></i> Current Available Stock: <span id="itemStockVal" style="font-weight:900;">0</span> (SER: <span id="itemSerVal">0</span>, PWS: <span id="itemPwsVal">0</span>)
-                        </span>
+    <!-- ── FULL-WIDTH FORM: UPDATE STOCK (DEFAULT ACTIVE) ── -->
+    <div id="stockEntryPanel" class="form-panel-collapse is-active" aria-hidden="false">
+        <div class="form-panel-inner">
+            <div class="glass-card w-100">
+                <div class="d-flex justify-content-between align-items-center mb-4 pb-3 flex-wrap gap-2" style="border-bottom: 1px solid var(--border-dim);">
+                    <h3 class="card-header-title mb-0">
+                        <i class="fa-solid fa-boxes-packing" style="color: var(--accent);"></i>
+                        Update Stock
+                    </h3>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <button type="button" id="toggleNewArrivalBtn" class="btn btn-add-new-item d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-plus"></i>
+                            <span>Add New Item</span>
+                        </button>
+                        <a href="/scme/current-stock" class="btn btn-current-stock d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-boxes-stacked"></i>
+                            <span>View Current Stock</span>
+                            <span class="badge rounded-pill bg-primary ms-1" style="font-size: 0.78rem;">{{ total_fod_qty if total_fod_qty is defined else 0 }}</span>
+                        </a>
                     </div>
-                    {% set param_item_id = request.args.get('item_id', type=int) %}
-                    <select name="item_id" id="stockItemSelect" class="form-select form-select-custom" required>
-                        <option value="">-- Select Item --</option>
-                        {% for item in items %}
-                            {% set st_data = current_stock_summary.get(item.id, {}) if current_stock_summary is defined else {} %}
-                            <option value="{{ item.id }}" 
-                                    data-category="{{ item.category }}" 
-                                    data-type="{{ item.type }}"
-                                    data-total="{{ st_data.get('total_qty', 0) }}" 
-                                    data-ser="{{ st_data.get('total_ser', 0) }}" 
-                                    data-pws="{{ st_data.get('total_pws', 0) }}"
-                                    data-has-auth="{{ 'true' if valid_auth_item_ids is defined and item.id in valid_auth_item_ids else 'false' }}"
-                                    {% if param_item_id and param_item_id == item.id %}selected{% endif %}>
-                                {{ item.item_name }} ({{ item.category }}) — Available Stock: {{ st_data.get('total_qty', 0) }}
-                            </option>
-                        {% endfor %}
-                    </select>
                 </div>
 
-                <!-- 4. Source (Depo / LP) -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">Source <span class="text-danger">*</span></label>
-                    <select name="source" class="form-select form-select-custom" required>
-                        <option value="Depo">Depo</option>
-                        <option value="LP">LP</option>
-                    </select>
-                </div>
+                <form action="/scme/add-stock" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-                <!-- 5. SER Quantity -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">SER Quantity <span class="text-danger">*</span></label>
-                    <input type="number" name="ser" id="stockSerInput" class="form-control form-control-custom" placeholder="Serviceable Qty" min="0" value="0" required>
-                </div>
+                    <div class="row g-3">
+                        <!-- 1. Voucher No. -->
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label-custom">Voucher No. <span class="text-danger">*</span></label>
+                            <input type="text" name="voucher_no" id="voucherNoInput" class="form-control form-control-custom" placeholder="e.g. VCH-2026-001" required autocomplete="off">
+                            <div id="voucherError" class="text-danger mt-1 fw-bold" style="display: none; font-size: 0.8rem;">This voucher number already exists</div>
+                        </div>
 
-                <!-- 6. PWS Quantity -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">PWS Quantity <span class="text-danger">*</span></label>
-                    <input type="number" name="pws" id="stockPwsInput" class="form-control form-control-custom" placeholder="Pre-reparable Qty" min="0" value="0" required>
-                </div>
+                        <!-- 2. CAT (Category Dropdown) -->
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label-custom">CAT (Category) <span class="text-danger">*</span></label>
+                            <select name="category" id="stockCategorySelect" class="form-select form-select-custom" required>
+                                <option value="">-- Select Category --</option>
+                                {% for cat in categories %}
+                                    <option value="{{ cat }}">{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
 
-                <!-- 7. Quantity (Auto Calculated: SER + PWS) -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">Quantity <span class="text-danger">*</span></label>
-                    <input type="number" name="quantity" id="stockQtyInput" class="form-control form-control-custom" placeholder="Total Qty (SER + PWS)" min="0" readonly style="background: var(--bg-raised); cursor: not-allowed; font-weight: 700; color: var(--accent);">
-                </div>
+                        <!-- 3. Item Name (Dropdown) -->
+                        <div class="col-lg-4 col-md-8">
+                            <label class="form-label-custom">Item Name <span class="text-danger">*</span></label>
+                            {% set param_item_id = request.args.get('item_id', '') | int(0) %}
+                            <select name="item_id" id="stockItemSelect" class="form-select form-select-custom" required>
+                                <option value="">-- Select Item --</option>
+                                {% for item in items %}
+                                    {% set st_data = current_stock_summary.get(item.id, {}) if current_stock_summary is defined else {} %}
+                                    <option value="{{ item.id }}"
+                                            data-category="{{ item.category }}"
+                                            data-type="{{ item.type }}"
+                                            data-total="{{ st_data.get('total_qty', 0) }}"
+                                            data-ser="{{ st_data.get('total_ser', 0) }}"
+                                            data-pws="{{ st_data.get('total_pws', 0) }}"
+                                            data-has-auth="{{ 'true' if valid_auth_item_ids is defined and item.id in valid_auth_item_ids else 'false' }}"
+                                            {% if param_item_id and param_item_id == item.id %}selected{% endif %}>
+                                        {{ item.item_name }} ({{ item.category }}) — Available Stock: {{ st_data.get('total_qty', 0) }}
+                                    </option>
+                                {% endfor %}
+                            </select>
+                            <span id="itemStockIndicator" class="live-stock-badge mt-2" style="display: none;">
+                                <i class="fa-solid fa-cubes"></i> Current Available Stock: <span id="itemStockVal" style="font-weight:900;">0</span> (SER: <span id="itemSerVal">0</span>, PWS: <span id="itemPwsVal">0</span>)
+                            </span>
+                        </div>
 
-                <!-- 8. Type (RES / IHQ / CMD) -->
-                <div class="col-md-3">
-                    <label class="form-label-custom">Type <span class="text-danger">*</span></label>
-                    <select name="type" id="stockTypeSelect" class="form-select form-select-custom" required>
-                        <option value="FREE STK">FREE STK</option>
-                        <option value="CMD">CMD</option>
-                        <option value="IHQ">IHQ</option>
-                    </select>
-                </div>
+                        <!-- 4. Source (Depo / LP) -->
+                        <div class="col-lg-2 col-md-4">
+                            <label class="form-label-custom">Source <span class="text-danger">*</span></label>
+                            <select name="source" class="form-select form-select-custom" required>
+                                <option value="Depo">Depo</option>
+                                <option value="LP">LP</option>
+                            </select>
+                        </div>
 
-                <!-- Auth Warning Alert -->
-                <div class="col-12">
-                    <div id="authRequiredAlert" class="alert alert-warning align-items-center gap-2 mb-0" style="display: none; border-radius: 12px; font-weight: 700; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.12); color: #b45309;">
-                        <i class="fa-solid fa-triangle-exclamation text-warning fs-5 me-2"></i>
-                        <div>
-                            <strong>AUTH Required:</strong> Whole AUTH &amp; Whole RES for this item must be entered in <code>item_auth</code> before updating stock.
-                            <button type="button" class="btn btn-sm btn-warning fw-bold ms-2" id="triggerInsertAuthModalBtn" style="border-radius: 8px;">
-                                <i class="fa-solid fa-shield-halved me-1"></i> INSERT AUTH NOW
-                            </button>
+                        <!-- 5. SER Quantity -->
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label-custom">SER Quantity <span class="text-danger">*</span></label>
+                            <input type="number" name="ser" id="stockSerInput" class="form-control form-control-custom" placeholder="Serviceable Qty" min="0" value="0" required>
+                        </div>
+
+                        <!-- 6. PWS Quantity -->
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label-custom">PWS Quantity <span class="text-danger">*</span></label>
+                            <input type="number" name="pws" id="stockPwsInput" class="form-control form-control-custom" placeholder="Pre-reparable Qty" min="0" value="0" required>
+                        </div>
+
+                        <!-- 7. Quantity (Auto Calculated: SER + PWS) -->
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label-custom">Quantity <span class="text-danger">*</span></label>
+                            <input type="number" name="quantity" id="stockQtyInput" class="form-control form-control-custom form-control-readonly" placeholder="Total Qty (SER + PWS)" min="0" readonly>
+                        </div>
+
+                        <!-- 8. Type (FREE STK / CMD / IHQ) -->
+                        <div class="col-lg-3 col-md-6">
+                            <label class="form-label-custom">Type <span class="text-danger">*</span></label>
+                            <select name="type" id="stockTypeSelect" class="form-select form-select-custom" required>
+                                <option value="FREE STK">FREE STK</option>
+                                <option value="CMD">CMD</option>
+                                <option value="IHQ">IHQ</option>
+                            </select>
+                        </div>
+
+                        <!-- Auth Warning Alert -->
+                        <div class="col-12">
+                            <div id="authRequiredAlert" class="alert alert-warning align-items-center gap-2 mb-0" style="display: none; border-radius: 12px; font-weight: 700; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.12); color: #b45309;">
+                                <i class="fa-solid fa-triangle-exclamation text-warning fs-5 me-2"></i>
+                                <div>
+                                    <strong>AUTH Required:</strong> Whole AUTH &amp; Whole RES for this item must be entered in <code>item_auth</code> before updating stock.
+                                    <button type="button" class="btn btn-sm btn-warning fw-bold ms-2" id="triggerInsertAuthModalBtn" style="border-radius: 8px;">
+                                        <i class="fa-solid fa-shield-halved me-1"></i> INSERT AUTH NOW
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <!-- Submit Button -->
-                <div class="col-12 d-flex justify-content-end mt-4">
-                    <button type="submit" id="submitStockBtn" class="btn btn-submit-stock d-flex align-items-center gap-2">
-                        <i class="fa-solid fa-boxes-packing"></i>
-                        Update Stock
+                    <div class="d-flex justify-content-end mt-4">
+                        <button type="submit" id="submitStockBtn" class="btn btn-submit-stock d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-boxes-packing"></i>
+                            Update Stock
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── FULL-WIDTH FORM: NEW ARRIVAL ITEM (REVEALED SMOOTHLY) ── -->
+    <div id="newArrivalPanel" class="form-panel-collapse" aria-hidden="true">
+        <div class="form-panel-inner">
+            <div class="glass-card w-100">
+                <div class="d-flex justify-content-between align-items-center mb-4 pb-3 flex-wrap gap-2" style="border-bottom: 1px solid var(--border-dim);">
+                    <h3 class="card-header-title mb-0">
+                        <i class="fa-solid fa-box-open" style="color: #0284c7;"></i>
+                        New Arrival Item
+                    </h3>
+                    <button type="button" id="backToStockEntryBtn" class="btn btn-back-stock d-flex align-items-center gap-2">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        <span>Back to Update Stock</span>
                     </button>
                 </div>
+
+                <form action="/scme/new-arrival-item" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div class="row g-3">
+                        <!-- 1. Item Name -->
+                        <div class="col-md-6">
+                            <label class="form-label-custom">Item Name <span class="text-danger">*</span></label>
+                            <input type="text" name="item_name" id="naItemNameInput" class="form-control form-control-custom" placeholder="Enter new item name" required autocomplete="off">
+                        </div>
+
+                        <!-- 2. Category -->
+                        <div class="col-md-3">
+                            <label class="form-label-custom">Category <span class="text-danger">*</span></label>
+                            <select name="category" id="naCategorySelect" class="form-select form-select-custom" required>
+                                <option value="">-- Select Category --</option>
+                                {% for cat in categories %}
+                                    <option value="{{ cat }}">{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <!-- 3. Type -->
+                        <div class="col-md-3">
+                            <label class="form-label-custom">Type <span class="text-danger">*</span></label>
+                            <select name="type" id="naTypeSelect" class="form-select form-select-custom" required>
+                                <option value="ecc">ECC</option>
+                                <option value="scme">SCME</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <button type="button" id="cancelNewArrivalBtn" class="btn btn-back-stock">
+                            Cancel
+                        </button>
+                        <button type="submit" id="submitNewArrivalBtn" class="btn btn-submit-stock d-flex align-items-center gap-2">
+                            <i class="fa-solid fa-plus"></i>
+                            Add New Arrival Item
+                        </button>
+                    </div>
+                </form>
             </div>
-        </form>
+        </div>
     </div>
 
     <!-- ── RECENT STOCK ENTRIES TABLE CARD ── -->
@@ -382,7 +546,7 @@
         <div class="d-flex justify-content-between align-items-center mb-4 pb-3 flex-wrap gap-3" style="border-bottom: 1px solid var(--border-dim);">
             <h3 class="card-header-title mb-0">
                 <i class="fa-solid fa-list-check" style="color: var(--accent);"></i>
-                FOD Stock Entries Log (`fod_stock_table`)
+                FOD Stock Entries Log
             </h3>
             <div class="position-relative" style="min-width: 280px;">
                 <i class="fa-solid fa-magnifying-glass position-absolute" style="left: 14px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); opacity: 0.7;"></i>
@@ -648,48 +812,44 @@
             updateSubmitButtonState();
         }
 
-        // Voucher number uniqueness real-time check
-        const voucherInput = document.getElementById('voucherNoInput');
-        const voucherError = document.getElementById('voucherError');
-        let voucherCheckTimeout = null;
-
-        function checkVoucherNo() {
-            if (!voucherInput) return;
-            const val = voucherInput.value.trim();
-            if (!val) {
-                if (voucherError) voucherError.style.display = 'none';
-                voucherInput.classList.remove('is-invalid');
-                isVoucherValid = true;
-                updateSubmitButtonState();
-                return;
+        // Shared voucher number uniqueness checker helper
+        function bindVoucherCheck(inputEl, errorEl, onStatusChange) {
+            if (!inputEl) return;
+            let timer = null;
+            function runCheck() {
+                const val = inputEl.value.trim();
+                if (!val) {
+                    if (errorEl) errorEl.style.display = 'none';
+                    inputEl.classList.remove('is-invalid');
+                    onStatusChange(true);
+                    return;
+                }
+                fetch(`/scme/api/check-voucher?voucher_no=${encodeURIComponent(val)}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        const ok = !data.exists;
+                        if (errorEl) errorEl.style.display = ok ? 'none' : 'block';
+                        inputEl.classList.toggle('is-invalid', !ok);
+                        onStatusChange(ok);
+                    })
+                    .catch(err => console.error("Error checking voucher number:", err));
             }
-
-            fetch(`/scme/api/check-voucher?voucher_no=${encodeURIComponent(val)}`)
-                .then(response => response.json())
-                .then(data => {
-                    if (data.exists) {
-                        if (voucherError) voucherError.style.display = 'block';
-                        voucherInput.classList.add('is-invalid');
-                        isVoucherValid = false;
-                    } else {
-                        if (voucherError) voucherError.style.display = 'none';
-                        voucherInput.classList.remove('is-invalid');
-                        isVoucherValid = true;
-                    }
-                    updateSubmitButtonState();
-                })
-                .catch(err => {
-                    console.error("Error checking voucher number:", err);
-                });
-        }
-
-        if (voucherInput) {
-            voucherInput.addEventListener('input', function() {
-                clearTimeout(voucherCheckTimeout);
-                voucherCheckTimeout = setTimeout(checkVoucherNo, 300);
+            inputEl.addEventListener('input', function () {
+                clearTimeout(timer);
+                timer = setTimeout(runCheck, 300);
             });
-            voucherInput.addEventListener('change', checkVoucherNo);
+            inputEl.addEventListener('change', runCheck);
         }
+
+        // Voucher uniqueness on Add FOD Stock card
+        bindVoucherCheck(
+            document.getElementById('voucherNoInput'),
+            document.getElementById('voucherError'),
+            function (valid) {
+                isVoucherValid = valid;
+                updateSubmitButtonState();
+            }
+        );
 
         // Trigger INSERT AUTH modal from alert button
         const triggerInsertAuthModalBtn = document.getElementById('triggerInsertAuthModalBtn');
@@ -736,24 +896,26 @@
         updateStockBadge();
         validateItemAuth();
 
-        // Auto-calculate Quantity = SER + PWS
-        const qtyInput = document.getElementById('stockQtyInput');
-        const serInput = document.getElementById('stockSerInput');
-        const pwsInput = document.getElementById('stockPwsInput');
-
-        function updateCalculatedQty() {
-            const serVal = parseInt(serInput.value, 10) || 0;
-            const pwsVal = parseInt(pwsInput.value, 10) || 0;
-            qtyInput.value = serVal + pwsVal;
+        // Shared helper: Auto-calculate Quantity = SER + PWS
+        function bindQtyCalc(serEl, pwsEl, qtyEl) {
+            if (!serEl || !pwsEl || !qtyEl) return;
+            function update() {
+                const serVal = parseInt(serEl.value, 10) || 0;
+                const pwsVal = parseInt(pwsEl.value, 10) || 0;
+                qtyEl.value = serVal + pwsVal;
+            }
+            serEl.addEventListener('input', update);
+            pwsEl.addEventListener('input', update);
+            serEl.addEventListener('change', update);
+            pwsEl.addEventListener('change', update);
+            update();
         }
 
-        if (serInput && pwsInput && qtyInput) {
-            serInput.addEventListener('input', updateCalculatedQty);
-            pwsInput.addEventListener('input', updateCalculatedQty);
-            serInput.addEventListener('change', updateCalculatedQty);
-            pwsInput.addEventListener('change', updateCalculatedQty);
-            updateCalculatedQty();
-        }
+        bindQtyCalc(
+            document.getElementById('stockSerInput'),
+            document.getElementById('stockPwsInput'),
+            document.getElementById('stockQtyInput')
+        );
 
         // Voucher search filter for FOD Stock Entries Log table
         const voucherLogSearchInput = document.getElementById('voucherLogSearchInput');
@@ -780,6 +942,38 @@
                     noMatchRow.style.display = (visibleCount === 0 && rows.length > 0) ? '' : 'none';
                 }
             });
+        }
+
+        // Smooth transition toggle between Update Stock and New Arrival Item forms
+        const stockEntryPanel = document.getElementById('stockEntryPanel');
+        const newArrivalPanel = document.getElementById('newArrivalPanel');
+        const toggleNewArrivalBtn = document.getElementById('toggleNewArrivalBtn');
+        const backToStockEntryBtn = document.getElementById('backToStockEntryBtn');
+        const cancelNewArrivalBtn = document.getElementById('cancelNewArrivalBtn');
+
+        function switchFormPanel(showNewArrival) {
+            if (!stockEntryPanel || !newArrivalPanel) return;
+            stockEntryPanel.classList.toggle('is-active', !showNewArrival);
+            stockEntryPanel.setAttribute('aria-hidden', showNewArrival ? 'true' : 'false');
+            newArrivalPanel.classList.toggle('is-active', showNewArrival);
+            newArrivalPanel.setAttribute('aria-hidden', showNewArrival ? 'false' : 'true');
+
+            if (showNewArrival) {
+                const naInput = document.getElementById('naItemNameInput');
+                if (naInput) {
+                    setTimeout(() => naInput.focus(), 320);
+                }
+            }
+        }
+
+        if (toggleNewArrivalBtn) {
+            toggleNewArrivalBtn.addEventListener('click', () => switchFormPanel(true));
+        }
+        if (backToStockEntryBtn) {
+            backToStockEntryBtn.addEventListener('click', () => switchFormPanel(false));
+        }
+        if (cancelNewArrivalBtn) {
+            cancelNewArrivalBtn.addEventListener('click', () => switchFormPanel(false));
         }
     });
 </script>

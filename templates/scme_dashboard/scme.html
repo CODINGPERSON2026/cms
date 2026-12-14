@@ -21,6 +21,10 @@
     <i class="fa-solid fa-calendar-days"></i>
     <span class="nav-tooltip">Monthly Reports</span>
 </a>
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
+</a>
 <!-- <a href="/logs/" class="nav-item">
     <i class="fa-solid fa-clock-rotate-left"></i>
     <span class="nav-tooltip">Activity Logs</span>
@@ -845,6 +849,36 @@
             print-color-adjust: exact !important;
         }
     }
+
+    /* ── ECC ledger rows (rows are built in JS from eccStatesData) ── */
+    .table-custom tr.ecc-ledger-row {
+        border-bottom: 1px solid var(--border-dim);
+        transition: background-color 0.2s;
+    }
+    .table-custom tr.ecc-ledger-row > td {
+        padding: 8px 8px;
+        font-size: 0.85rem;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        border: 1px solid var(--border-dim);
+        white-space: nowrap;
+    }
+    .table-custom tr.ecc-ledger-row > td.el-sno  { padding: 8px 10px; color: var(--text-secondary); }
+    .table-custom tr.ecc-ledger-row > td.el-unit { padding: 8px 10px; text-align: start; font-variant-numeric: normal; font-weight: 700; color: var(--text-primary); }
+    .table-custom tr.ecc-ledger-row > td.el-item { padding: 8px 10px; text-align: start; font-variant-numeric: normal; font-weight: 600; color: var(--text-primary); }
+    .table-custom tr.ecc-ledger-row > td.el-cat  { padding: 8px 6px; font-size: 0.82rem; font-variant-numeric: normal; color: var(--text-secondary); }
+    .table-custom tr.ecc-ledger-row > td.el-auth { color: #6b21a8; font-weight: 700; background-color: rgba(243, 232, 255, 0.2); }
+    .table-custom tr.ecc-ledger-row > td.el-ser  { color: #059669; font-weight: 600; }
+    .table-custom tr.ecc-ledger-row > td.el-pws  { color: #d97706; font-weight: 600; }
+    .table-custom tr.ecc-ledger-row > td.el-tot  { font-weight: 800; }
+    .table-custom tr.ecc-ledger-row > td.el-prev  { background: rgba(219, 234, 254, 0.25); }
+    .table-custom tr.ecc-ledger-row > td.el-issd  { background: rgba(255, 237, 213, 0.25); }
+    .table-custom tr.ecc-ledger-row > td.el-stock { background: rgba(220, 252, 231, 0.25); }
+    .table-custom tr.ecc-ledger-row > td.el-prev.el-tot  { color: #1d4ed8; border-right: 2px solid #3b82f6; background: rgba(219, 234, 254, 0.45); }
+    .table-custom tr.ecc-ledger-row > td.el-issd.el-tot  { color: #c2410c; border-right: 2px solid #f97316; background: rgba(255, 237, 213, 0.45); }
+    .table-custom tr.ecc-ledger-row > td.el-stock.el-tot { color: #15803d; border-right: 2px solid #22c55e; background: rgba(220, 252, 231, 0.45); }
+    .table-custom tr.ecc-ledger-row > td.el-def-ok  { font-weight: 800; color: #059669; background: rgba(220, 252, 231, 0.3); }
+    .table-custom tr.ecc-ledger-row > td.el-def-bad { font-weight: 800; color: #b91c1c; background: rgba(254, 226, 226, 0.3); }
 </style>
 {% endblock %}
 
@@ -1154,6 +1188,11 @@
                 <i class="fa-solid fa-table"></i>
                 <span>Tabular View</span>
             </button>
+            <button type="button" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-2" onclick="openFodCondemnModal()" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+                <i class="fa-solid fa-clipboard-check"></i>
+                <span>Condemnation Board</span>
+                <span id="fodCondemnPendingBadge" class="badge bg-danger" style="display:none; font-size:0.7rem; border-radius:10px;">0</span>
+            </button>
         </div>
     </div>
 
@@ -1222,6 +1261,34 @@
         {% endif %}
     </div>
 
+    <!-- First Row: Overall Analysis Chart -->
+    <div style="margin-bottom: 24px;" class="animate-fade-in">
+        <div class="chart-panel-card" style="margin: 0;">
+            <div class="chart-panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                <h3 class="chart-panel-title">
+                    <i class="fa-solid fa-chart-column" style="color: var(--accent);"></i>
+                    Overall Analysis
+                    <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Visualizes AUTH vs Stock Held with 2 FOD for ECC items by Category.">
+                        <i class="fa-solid fa-circle-info"></i>
+                    </span>
+                </h3>
+                <div style="display:flex; gap:10px; align-items:center; flex-shrink: 0;">
+                    <label for="overallCategoryFilter" style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin: 0;">
+                        <i class="fa-solid fa-filter me-1"></i>Category:
+                    </label>
+                    <select id="overallCategoryFilter" class="chart-panel-filter" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px;" aria-label="Select Category for Overall Analysis">
+                        <option value="CAT-I" selected>CAT I</option>
+                        <option value="CAT-II">CAT II</option>
+                        <option value="ALL">ALL CATEGORIES</option>
+                    </select>
+                </div>
+            </div>
+            <div class="chart-canvas-wrapper" style="min-height: 380px;">
+                <div id="overallAnalysisBarChart" data-chart='{{ overall_analysis_data | tojson }}' style="width: 100%; height: 380px;"></div>
+            </div>
+        </div>
+    </div>
+
     <!-- Main Chart Row -->
     <div class="chart-row">
         <!-- Grouped Bar Chart -->
@@ -1286,8 +1353,8 @@
             <div class="chart-panel-header">
                 <h3 class="chart-panel-title">
                     <i class="fa-solid fa-chart-pie"></i>
-                    ECC SHARE
-                    <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Visualizes stock held percentage breakdown by division for a chosen item.">
+                    ECC SPARE
+                    <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Visualizes spare stock percentage breakdown across 2 FOD and divisions for a chosen item.">
                         <i class="fa-solid fa-circle-info"></i>
                     </span>
                 </h3>
@@ -1326,34 +1393,6 @@
             </div>
             <div class="chart-canvas-wrapper">
                 <div id="eccSerPwsColumnChart" style="width: 100%; height: 350px;"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Third Row: Overall Analysis Chart (Replaces Posted Strength by Unit) -->
-    <div style="margin-top: 24px;" class="animate-fade-in">
-        <div class="chart-panel-card" style="margin: 0;">
-            <div class="chart-panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
-                <h3 class="chart-panel-title">
-                    <i class="fa-solid fa-chart-column" style="color: var(--accent);"></i>
-                    Overall Analysis
-                    <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Visualizes AUTH vs Stock Held with 2 FOD for ECC items by Category.">
-                        <i class="fa-solid fa-circle-info"></i>
-                    </span>
-                </h3>
-                <div style="display:flex; gap:10px; align-items:center; flex-shrink: 0;">
-                    <label for="overallCategoryFilter" style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin: 0;">
-                        <i class="fa-solid fa-filter me-1"></i>Category:
-                    </label>
-                    <select id="overallCategoryFilter" class="chart-panel-filter" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px;" aria-label="Select Category for Overall Analysis">
-                        <option value="CAT-I" selected>CAT I</option>
-                        <option value="CAT-II">CAT II</option>
-                        <option value="ALL">ALL CATEGORIES</option>
-                    </select>
-                </div>
-            </div>
-            <div class="chart-canvas-wrapper" style="min-height: 380px;">
-                <div id="overallAnalysisBarChart" data-chart='{{ overall_analysis_data | tojson }}' style="width: 100%; height: 380px;"></div>
             </div>
         </div>
     </div>
@@ -1439,42 +1478,9 @@
                                 <th style="padding: 6px 8px; background-color: #dcfce7; color: #15803d; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; border: 1px solid #bbf7d0; border-right: 2px solid #22c55e; text-align: center; white-space: nowrap; width: 65px;">Held</th>
                             </tr>
                         </thead>
-                        <tbody>
-                            {% if ecc_states %}
-                                {% set ns = namespace(count=0) %}
-                                {% for record in ecc_states %}
-                                {% set u_name = (record.unit_name or '').replace('_', ' ').strip().upper() %}
-                                {% if u_name and u_name != '2 FOD' %}
-                                {% set ns.count = ns.count + 1 %}
-                                <tr class="ecc-ledger-row"
-                                    data-division="{{ u_name }}"
-                                    data-category="{{ record.item.category if record.item else '' }}"
-                                    style="border-bottom: 1px solid var(--border-dim); transition: background-color 0.2s;">
-                                    <td style="padding: 8px 10px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-secondary); border: 1px solid var(--border-dim); white-space: nowrap;">{{ ns.count }}</td>
-                                    <td style="padding: 8px 10px; font-weight: 700; font-size: 0.85rem; color: var(--text-primary); border: 1px solid var(--border-dim); white-space: nowrap;">{{ u_name }}</td>
-                                    <td style="padding: 8px 10px; font-weight: 600; font-size: 0.85rem; color: var(--text-primary); border: 1px solid var(--border-dim); white-space: nowrap;">{{ record.item.item_name if record.item else '' }}</td>
-                                    <td style="padding: 8px 6px; font-size: 0.82rem; color: var(--text-secondary); border: 1px solid var(--border-dim); text-align: center; white-space: nowrap;">{{ record.item.category if record.item else '' }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #6b21a8; font-weight: 700; border: 1px solid var(--border-dim); background-color: rgba(243, 232, 255, 0.2); white-space: nowrap;">{{ record.unit_auth or 0 }}</td>
-                                    
-                                    <!-- PREVIOUS MONTH SPLIT DATA -->
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #059669; font-weight: 600; border: 1px solid var(--border-dim); background: rgba(219, 234, 254, 0.25); white-space: nowrap;">{{ record.prev_ser or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #d97706; font-weight: 600; border: 1px solid var(--border-dim); background: rgba(219, 234, 254, 0.25); white-space: nowrap;">{{ record.prev_pws or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #1d4ed8; font-weight: 800; border: 1px solid var(--border-dim); border-right: 2px solid #3b82f6; background: rgba(219, 234, 254, 0.45); white-space: nowrap;">{{ record.prev_total or 0 }}</td>
-
-                                    <!-- ISSUED DURING MONTH DATA -->
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #059669; font-weight: 600; border: 1px solid var(--border-dim); background: rgba(255, 237, 213, 0.25); white-space: nowrap;">{{ record.issd_ser or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #d97706; font-weight: 600; border: 1px solid var(--border-dim); background: rgba(255, 237, 213, 0.25); white-space: nowrap;">{{ record.issd_pws or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #c2410c; font-weight: 800; border: 1px solid var(--border-dim); border-right: 2px solid #f97316; background: rgba(255, 237, 213, 0.45); white-space: nowrap;">{{ record.issd_total or 0 }}</td>
-
-                                    <!-- STOCK HELD DATA (SER -> PWS -> HELD) -->
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #059669; font-weight: 600; border: 1px solid var(--border-dim); background: rgba(220, 252, 231, 0.25); white-space: nowrap;">{{ record.stock_ser or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #d97706; font-weight: 600; border: 1px solid var(--border-dim); background: rgba(220, 252, 231, 0.25); white-space: nowrap;">{{ record.stock_pws or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; color: #15803d; font-weight: 800; border: 1px solid var(--border-dim); border-right: 2px solid #22c55e; background: rgba(220, 252, 231, 0.45); white-space: nowrap;">{{ record.stock_total or 0 }}</td>
-                                    <td style="padding: 8px 8px; font-size: 0.85rem; text-align: center; font-variant-numeric: tabular-nums; font-weight: 800; border: 1px solid var(--border-dim); background: {% if record.deficiency <= 0 %}rgba(220, 252, 231, 0.3){% else %}rgba(254, 226, 226, 0.3){% endif %}; white-space: nowrap; color: {% if record.deficiency <= 0 %}#059669{% else %}#b91c1c{% endif %};">{{ record.deficiency or 0 }}</td>
-                                </tr>
-                                {% endif %}
-                                {% endfor %}
-                            {% else %}
+                        <tbody id="eccLedgerBody">
+                            <!-- Ledger rows are built in JS from eccStatesData (see renderEccLedgerRows) -->
+                            {% if not ecc_states %}
                                 <tr>
                                     <td colspan="22" class="empty-state" style="padding: 50px; text-align: center; color: var(--text-secondary); font-size: 0.9rem;">
                                         <i class="fa-solid fa-receipt" style="font-size: 2rem; color: var(--text-muted); margin-bottom: 8px; display: block;"></i>
@@ -1568,49 +1574,102 @@
 <script src="{{ url_for('static', filename='highcharts.js') }}"></script>
 
 <script>
-    // Serialize ECC monthly states for JavaScript pivot table
-    const eccStatesData = [
-        {% for s in ecc_states %}
-        {
-            id: {{ s.id or 0 }},
-            item_id: {{ s.item_id or 0 }},
-            item_name: "{{ s.item.item_name if s.item else 'Unknown Item' }}",
-            category: "{{ s.item.category if s.item else '' }}",
-            scale: "{{ s.scale or '1 per indl' }}",
-            auth_auth: {{ s.auth_auth or 0 }},
-            auth_res: {{ s.auth_res or 0 }},
-            auth_total: {{ s.auth_total or 0 }},
-            unit_auth: {{ s.unit_auth or 0 }},
-            bbf_division: "{{ s.bbf_division or '' }}",
-            bbf_ser: {{ s.bbf_ser or 0 }},
-            bbf_pws: {{ s.bbf_pws or 0 }},
-            bbf_total: {{ s.bbf_total or 0 }},
-            bbf_comd: {{ s.bbf_comd or 0 }},
-            bbf_ihq: {{ s.bbf_ihq or 0 }},
-            recd_ser: {{ s.recd_ser or 0 }},
-            recd_pws: {{ s.recd_pws or 0 }},
-            recd_comd: {{ s.recd_comd or 0 }},
-            recd_ihq: {{ s.recd_ihq or 0 }},
-            recd_total: {{ s.recd_total or 0 }},
-            issd_ser: {{ s.issd_ser or 0 }},
-            issd_pws: {{ s.issd_pws or 0 }},
-            issd_total: {{ s.issd_total or 0 }},
-            stock_ser: {{ s.stock_ser or 0 }},
-            stock_pws: {{ s.stock_pws or 0 }},
-            stock_total: {{ s.stock_total or 0 }},
-            stock_comd: {{ s.stock_comd or 0 }},
-            stock_ihq: {{ s.stock_ihq or 0 }},
-            add_knd: {{ s.add_knd or 0 }},
-            add_tn_model: {{ s.add_tn_model or 0 }},
-            add_n_area_otg: {{ s.add_n_area_otg or 0 }},
-            add_idt_ict: {{ s.add_idt_ict or 0 }},
-            add_remarks_ro_bal: {{ s.add_remarks_ro_bal or 0 }},
-            tps: {{ s.tps or 0 }},
-            deficiency: {{ s.deficiency or 0 }},
-            has_whole_auth: {{ 'true' if s.has_whole_auth else 'false' }}
-        }{% if not loop.last %},{% endif %}
-        {% endfor %}
-    ];
+    // Serialize ECC monthly states once, as compact JSON. Used by both the
+    // ECC ledger table (renderEccLedgerRows) and the Excel pivot view.
+    {% set ecc_rows = [] %}
+    {% for s in ecc_states %}
+    {% set _ = ecc_rows.append({
+        'id': s.id or 0,
+        'item_id': s.item_id or 0,
+        'has_item': true if s.item else false,
+        'item_name': s.item.item_name if s.item else 'Unknown Item',
+        'category': (s.item.category or '') if s.item else '',
+        'scale': s.scale or '1 per indl',
+        'unit_name': s.unit_name or '',
+        'auth_auth': s.auth_auth or 0,
+        'auth_res': s.auth_res or 0,
+        'auth_total': s.auth_total or 0,
+        'unit_auth': s.unit_auth or 0,
+        'prev_ser': s.prev_ser or 0,
+        'prev_pws': s.prev_pws or 0,
+        'prev_total': s.prev_total or 0,
+        'bbf_division': s.bbf_division or '',
+        'bbf_ser': s.bbf_ser or 0,
+        'bbf_pws': s.bbf_pws or 0,
+        'bbf_total': s.bbf_total or 0,
+        'bbf_comd': s.bbf_comd or 0,
+        'bbf_ihq': s.bbf_ihq or 0,
+        'recd_ser': s.recd_ser or 0,
+        'recd_pws': s.recd_pws or 0,
+        'recd_comd': s.recd_comd or 0,
+        'recd_ihq': s.recd_ihq or 0,
+        'recd_total': s.recd_total or 0,
+        'issd_ser': s.issd_ser or 0,
+        'issd_pws': s.issd_pws or 0,
+        'issd_total': s.issd_total or 0,
+        'stock_ser': s.stock_ser or 0,
+        'stock_pws': s.stock_pws or 0,
+        'stock_total': s.stock_total or 0,
+        'stock_comd': s.stock_comd or 0,
+        'stock_ihq': s.stock_ihq or 0,
+        'add_knd': s.add_knd or 0,
+        'add_tn_model': s.add_tn_model or 0,
+        'add_n_area_otg': s.add_n_area_otg or 0,
+        'add_idt_ict': s.add_idt_ict or 0,
+        'add_remarks_ro_bal': s.add_remarks_ro_bal or 0,
+        'tps': s.tps or 0,
+        'deficiency': s.deficiency or 0,
+        'has_whole_auth': true if s.has_whole_auth else false
+    }) %}
+    {% endfor %}
+    const eccStatesData = {{ ecc_rows | tojson }};
+
+    // Build the ECC ledger table rows from eccStatesData (replaces server-rendered rows).
+    (function renderEccLedgerRows() {
+        const tbody = document.getElementById('eccLedgerBody');
+        const noResultsRow = document.getElementById('eccLedgerNoResults');
+        if (!tbody) return;
+
+        const esc = v => String(v == null ? '' : v)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+        let sno = 0;
+        const html = [];
+        eccStatesData.forEach(r => {
+            const uName = (r.unit_name || '').replace(/_/g, ' ').trim().toUpperCase();
+            if (!uName || uName === '2 FOD') return;
+            sno++;
+            const itemName = r.has_item ? r.item_name : '';
+            const cat = r.category || '';
+            const defCls = (r.deficiency || 0) <= 0 ? 'el-def-ok' : 'el-def-bad';
+            html.push(
+                `<tr class="ecc-ledger-row" data-division="${esc(uName)}" data-category="${esc(cat)}">` +
+                `<td class="el-sno">${sno}</td>` +
+                `<td class="el-unit">${esc(uName)}</td>` +
+                `<td class="el-item">${esc(itemName)}</td>` +
+                `<td class="el-cat">${esc(cat)}</td>` +
+                `<td class="el-auth">${r.unit_auth}</td>` +
+                `<td class="el-prev el-ser">${r.prev_ser}</td>` +
+                `<td class="el-prev el-pws">${r.prev_pws}</td>` +
+                `<td class="el-prev el-tot">${r.prev_total}</td>` +
+                `<td class="el-issd el-ser">${r.issd_ser}</td>` +
+                `<td class="el-issd el-pws">${r.issd_pws}</td>` +
+                `<td class="el-issd el-tot">${r.issd_total}</td>` +
+                `<td class="el-stock el-ser">${r.stock_ser}</td>` +
+                `<td class="el-stock el-pws">${r.stock_pws}</td>` +
+                `<td class="el-stock el-tot">${r.stock_total}</td>` +
+                `<td class="${defCls}">${r.deficiency}</td>` +
+                `</tr>`
+            );
+        });
+
+        if (noResultsRow) {
+            noResultsRow.insertAdjacentHTML('beforebegin', html.join(''));
+        } else {
+            tbody.insertAdjacentHTML('beforeend', html.join(''));
+        }
+    })();
 
     function exportToExcel(tableId, filename) {
         const table = document.getElementById(tableId);
@@ -2578,7 +2637,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 return rows
                     .map(d => ({
                         name: formatEccDivLabel(d.division),
-                        y: d.stock_total
+                        y: (d.spare_total !== undefined && d.spare_total !== null) ? d.spare_total : (d.stock_total || 0)
                     }))
                     .filter(pt => pt.y > 0);
             }
@@ -2620,7 +2679,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     }
                 },
                 series: [{
-                    name: 'Stock Held',
+                    name: 'Spare Stock',
                     colorByPoint: true,
                     data: initialEccPieData
                 }],
@@ -3346,8 +3405,9 @@ document.addEventListener("DOMContentLoaded", function () {
             }
 
             const categories = filteredItems.map(d => d.item_name);
-            const authValues = filteredItems.map(d => d.auth);
-            const stkValues = filteredItems.map(d => d.stk_held_2fod);
+            const authValues = filteredItems.map(d => Number(d.auth || 0));
+            const stkValues = filteredItems.map(d => Number(d.stk_held_2fod || 0));
+            const defiValues = filteredItems.map(d => (d.defi !== undefined && d.defi !== null) ? Number(d.defi) : Math.max(0, Number(d.auth || 0) - Number(d.stk_held_2fod || 0)));
 
             if (chartOverallAnalysis) {
                 chartOverallAnalysis.destroy();
@@ -3414,6 +3474,10 @@ document.addEventListener("DOMContentLoaded", function () {
                     name: 'STK HELD WITH 2 FOD',
                     data: stkValues,
                     color: '#10b981'
+                }, {
+                    name: 'DEFI',
+                    data: defiValues,
+                    color: '#ef4444'
                 }],
                 legend: {
                     enabled: true,
@@ -3516,7 +3580,7 @@ document.addEventListener("DOMContentLoaded", function () {
             document.getElementById('itemChartFilter'),       // SCME Productive Analysis
             document.getElementById('eccItemChartFilter'),    // ECC Item Analysis
             document.getElementById('defPieItemFilter'),      // SCME Pie chart
-            document.getElementById('eccDefPieItemFilter')    // ECC SHARE Pie chart
+            document.getElementById('eccDefPieItemFilter')    // ECC SPARE Pie chart
         ].filter(Boolean);
 
         let _syncing = false;
@@ -3822,23 +3886,6 @@ document.addEventListener("DOMContentLoaded", function () {
                 ]
             });
         }
-
-        if (chartEccUnitStrengthLine) {
-            chartEccUnitStrengthLine.update({
-                xAxis: axisUpdate.xAxis,
-                yAxis: axisUpdate.yAxis,
-                tooltip: axisUpdate.tooltip,
-                legend: axisUpdate.legend,
-                plotOptions: {
-                    line: {
-                        dataLabels: { style: { color: textPrimary } }
-                    }
-                },
-                series: [
-                    { color: chartStrength }
-                ]
-            });
-        }
     }
 
     // Bind custom theme change event broadcasted from base template
@@ -4110,4 +4157,360 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
 </div>
 {% include 'modals/direct_issue_modal.html' %}
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL: CONDEMNATION BOARD OVERVIEW (UNIT -> DOU APPROVAL)
+══════════════════════════════════════════════════════════════════════ -->
+<div class="modal fade" id="modalFodCondemnBoard" tabindex="-1" aria-labelledby="modalFodCondemnBoardLabel" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: 96vw; width: 96vw; margin: 15px auto !important;">
+        <div class="modal-content" style="background: var(--bg-surface); border: 1px solid var(--border-dim); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.35);">
+            <div class="modal-header" style="border-bottom: 1px solid var(--border-dim); padding: 16px 24px; background: var(--bg-raised); border-radius: 16px 16px 0 0;">
+                <div>
+                    <h5 class="modal-title d-flex align-items-center gap-2" id="modalFodCondemnBoardLabel" style="font-weight: 800; font-size: 1.12rem; color: var(--text-primary); margin: 0;">
+                        <span style="background: rgba(239,68,68,0.12); color: #dc2626; width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;">
+                            <i class="fa-solid fa-clipboard-check"></i>
+                        </span>
+                        Condemnation Board Overview
+                    </h5>
+                    <p style="font-size: 0.78rem; color: var(--text-secondary); margin: 4px 0 0 42px;">
+                        Unit applies → DOU or 2 FOD approves/rejects (Units cannot self-approve).
+                    </p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body" style="padding: 18px 24px;">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <div class="btn-group btn-group-sm" role="group" id="fodCondemnFilterGroup">
+                            <button type="button" class="btn btn-primary active" data-filter="all" onclick="setFodCondemnFilter('all', this)">All</button>
+                            <button type="button" class="btn btn-outline-warning" data-filter="pending_dou" onclick="setFodCondemnFilter('pending_dou', this)">Pending DOU</button>
+                            <button type="button" class="btn btn-outline-success" data-filter="approved" onclick="setFodCondemnFilter('approved', this)">Approved</button>
+                            <button type="button" class="btn btn-outline-danger" data-filter="rejected" onclick="setFodCondemnFilter('rejected', this)">Rejected</button>
+                        </div>
+                        <span class="badge" style="background: rgba(2,132,199,0.1); color: #0284c7; border: 1px solid rgba(2,132,199,0.25); font-weight: 800; font-size: 0.74rem; padding: 5px 12px; border-radius: 12px;" id="fodCondemnCountBadge">
+                            0 Records
+                        </span>
+                    </div>
+
+                    <div style="max-width: 320px; width: 100%;">
+                        <div class="input-group input-group-sm">
+                            <span class="input-group-text" style="background: var(--bg-raised); border-color: var(--border-dim); color: var(--text-secondary);">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                            </span>
+                            <input type="text" id="searchFodCondemnInput" oninput="renderFodCondemnTable()" class="form-control form-control-sm" placeholder="Search unit, DOU, item, cond no..." style="background: var(--bg-raised); border: 1px solid var(--border-dim); color: var(--text-primary); border-radius: 0 8px 8px 0;">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="fodCondemnActionAlert" style="display: none; margin-bottom: 12px;"></div>
+
+                <div id="fodCondemnLoading" class="text-center py-5">
+                    <i class="fa-solid fa-spinner fa-spin fa-2x text-primary mb-2"></i>
+                    <p style="color: var(--text-secondary); font-size: 0.88rem;">Loading condemnation board records...</p>
+                </div>
+
+                <div id="fodCondemnTableWrap" style="display: none;">
+                    <div class="table-responsive" style="max-height: 480px; border: 1px solid var(--border-dim); border-radius: 12px;">
+                        <table class="table mb-0" style="color: var(--text-primary); font-size: 0.84rem; min-width: 1080px;">
+                            <thead style="background: var(--bg-raised); position: sticky; top: 0; z-index: 2;">
+                                <tr>
+                                    <th style="padding: 10px 12px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Unit</th>
+                                    <th style="padding: 10px 12px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">DOU</th>
+                                    <th style="padding: 10px 12px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Item</th>
+                                    <th style="padding: 10px 12px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Cond No.</th>
+                                    <th class="text-center" style="padding: 10px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase; color: #dc2626;">SER</th>
+                                    <th class="text-center" style="padding: 10px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase; color: #dc2626;">PWS</th>
+                                    <th class="text-center" style="padding: 10px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">PDF</th>
+                                    <th class="text-center" style="padding: 10px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Salvage RV</th>
+                                    <th class="text-center" style="padding: 10px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Dest Cert</th>
+                                    <th style="padding: 10px 12px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Reviewed By</th>
+                                    <th class="text-center" style="padding: 10px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Status</th>
+                                    <th class="text-end" style="padding: 10px 14px; border-bottom: 1px solid var(--border-dim); font-size: 0.72rem; text-transform: uppercase;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fodCondemnTableBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div id="fodCondemnEmptyState" class="text-center py-5" style="display: none;">
+                        <i class="fa-solid fa-clipboard-check text-muted fa-2x mb-2" style="opacity: 0.45;"></i>
+                        <p style="color: var(--text-secondary); font-weight: 600; margin-bottom: 0;">No condemnation requests matching this filter.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer" style="border-top: 1px solid var(--border-dim); padding: 12px 24px; background: var(--bg-raised); border-radius: 0 0 16px 16px;">
+                <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="modal" style="border-radius: 8px; font-weight: 600;">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalFodCondemnReject" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 440px;">
+        <div class="modal-content" style="background: var(--bg-surface); border: 1px solid var(--border-dim); border-radius: 16px; box-shadow: 0 20px 40px rgba(0,0,0,0.4);">
+            <div class="modal-header" style="border-bottom: 1px solid var(--border-dim); padding: 16px 20px; background: var(--bg-raised); border-radius: 16px 16px 0 0;">
+                <h6 class="modal-title d-flex align-items-center gap-2 fw-bold" style="color: #dc2626; margin: 0;">
+                    <i class="fa-solid fa-circle-xmark"></i> Reject Condemnation Request (2 FOD)
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <input type="hidden" id="rejectFodCondemnReqId">
+                <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 14px;">
+                    Rejecting request for <strong id="rejectFodCondemnUnitItem" style="color: var(--text-primary);"></strong>.
+                </p>
+                <label style="display: block; font-weight: 600; font-size: 0.82rem; margin-bottom: 6px; color: var(--text-secondary);">Reason for Rejection (Optional)</label>
+                <textarea id="rejectFodCondemnReason" rows="3" class="form-control" placeholder="Specify reason for rejection..." style="background: var(--bg-raised); border: 1px solid var(--border-dim); color: var(--text-primary); border-radius: 8px; font-size: 0.85rem;"></textarea>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid var(--border-dim); padding: 12px 20px; background: var(--bg-raised); border-radius: 0 0 16px 16px; gap: 8px;">
+                <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal" style="border-radius: 6px;">Cancel</button>
+                <button type="button" id="btnConfirmFodRejectCondemn" onclick="submitFodCondemnReject()" class="btn btn-danger btn-sm px-3" style="border-radius: 6px; font-weight: 700;">
+                    <i class="fa-solid fa-ban me-1"></i> Confirm Rejection
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const fodModalEl = document.getElementById('modalFodCondemnBoard');
+    const fodRejectEl = document.getElementById('modalFodCondemnReject');
+    if (fodModalEl && fodModalEl.parentElement !== document.body) document.body.appendChild(fodModalEl);
+    if (fodRejectEl && fodRejectEl.parentElement !== document.body) document.body.appendChild(fodRejectEl);
+})();
+
+const _fodIsReadOnly = {{ 'true' if is_read_only else 'false' }};
+let _fodCondemnRequests = [];
+let _fodCondemnFilter = 'all';
+
+function _fodEscapeHtml(str) {
+    if (str == null) return '';
+    return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+}
+
+function setFodCondemnFilter(statusKey, btnEl) {
+    _fodCondemnFilter = statusKey;
+    document.querySelectorAll('#fodCondemnFilterGroup button').forEach(b => b.classList.remove('active'));
+    if (btnEl) btnEl.classList.add('active');
+    renderFodCondemnTable();
+}
+
+function openFodCondemnModal() {
+    const m = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalFodCondemnBoard'));
+    m.show();
+    loadFodCondemnRequests();
+}
+
+function loadFodCondemnRequests() {
+    const loading = document.getElementById('fodCondemnLoading');
+    const wrap = document.getElementById('fodCondemnTableWrap');
+    if (loading) loading.style.display = 'block';
+    if (wrap) wrap.style.display = 'none';
+
+    fetch('/scme/api/condemnation-requests')
+        .then(r => r.json())
+        .then(data => {
+            if (loading) loading.style.display = 'none';
+            if (wrap) wrap.style.display = 'block';
+            if (data.success) {
+                _fodCondemnRequests = data.requests || [];
+                const pCount = data.pending_dou_count || 0;
+                const badge = document.getElementById('fodCondemnPendingBadge');
+                if (badge) {
+                    badge.textContent = pCount;
+                    badge.style.display = pCount > 0 ? 'inline-block' : 'none';
+                }
+                renderFodCondemnTable();
+            } else {
+                document.getElementById('fodCondemnTableBody').innerHTML = `<tr><td colspan="12" class="text-center text-danger py-4">${_fodEscapeHtml(data.message || 'Failed to load.')}</td></tr>`;
+            }
+        })
+        .catch(() => {
+            if (loading) loading.style.display = 'none';
+            if (wrap) wrap.style.display = 'block';
+            document.getElementById('fodCondemnTableBody').innerHTML = '<tr><td colspan="12" class="text-center text-danger py-4">Network error loading requests.</td></tr>';
+        });
+}
+
+function renderFodCondemnTable() {
+    const tbody = document.getElementById('fodCondemnTableBody');
+    const emptyEl = document.getElementById('fodCondemnEmptyState');
+    const q = (document.getElementById('searchFodCondemnInput')?.value || '').trim().toLowerCase();
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    const filtered = _fodCondemnRequests.filter(r => {
+        const st = r.status === 'pending' ? 'pending_dou' : (r.status || 'pending_dou');
+        if (_fodCondemnFilter !== 'all' && st !== _fodCondemnFilter) return false;
+        if (q) {
+            const hay = `${r.unit_name || ''} ${r.parent_dou_name || ''} ${r.item_name || ''} ${r.condemnation_no || ''} ${r.reason || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    const cntBadge = document.getElementById('fodCondemnCountBadge');
+    if (cntBadge) cntBadge.textContent = `${filtered.length} Record${filtered.length === 1 ? '' : 's'}`;
+
+    if (filtered.length === 0) {
+        emptyEl.style.display = 'block';
+        return;
+    }
+    emptyEl.style.display = 'none';
+
+    const statusStyles = {
+        pending_dou: { bg: 'rgba(245,158,11,0.12)', color: '#b45309', border: 'rgba(245,158,11,0.35)', icon: 'fa-clock',        label: 'PENDING APPROVAL' },
+        approved:    { bg: 'rgba(16,185,129,0.12)', color: '#047857', border: 'rgba(16,185,129,0.35)', icon: 'fa-circle-check', label: 'APPROVED' },
+        rejected:    { bg: 'rgba(239,68,68,0.12)',  color: '#b91c1c', border: 'rgba(239,68,68,0.35)',  icon: 'fa-circle-xmark', label: 'REJECTED' }
+    };
+
+    filtered.forEach(r => {
+        const stKey = r.status === 'pending' ? 'pending_dou' : (r.status || 'pending_dou');
+        const s = statusStyles[stKey] || statusStyles.pending_dou;
+
+        const pdfBtn = r.pdf_url
+            ? `<a href="${r.pdf_url}" target="_blank" class="btn btn-sm btn-outline-danger px-2 py-1" style="font-size:0.74rem;border-radius:6px;font-weight:700;white-space:nowrap;"><i class="fa-solid fa-file-pdf me-1"></i>PDF</a>`
+            : '<span class="text-muted">—</span>';
+
+        const yesBadge = `<span class="badge" style="background:rgba(16,185,129,0.12);color:#047857;border:1px solid rgba(16,185,129,0.3);font-size:0.7rem;">YES</span>`;
+        const noBadge = `<span class="badge" style="background:rgba(107,114,128,0.1);color:#6b7280;border:1px solid rgba(107,114,128,0.25);font-size:0.7rem;">NO</span>`;
+
+        const revName = r.fod_reviewed_by || r.dou_reviewed_by || r.reviewed_by || '';
+        const revAt = r.fod_reviewed_at || r.dou_reviewed_at || r.reviewed_at || '';
+        const revInfo = revName
+            ? `<div style="font-size:0.76rem;font-weight:600;">${_fodEscapeHtml(revName)}</div><div style="font-size:0.7rem;color:var(--text-secondary);">${_fodEscapeHtml(revAt)}</div>`
+            : '<span class="text-muted" style="font-size:0.76rem;">Awaiting DOU / FOD</span>';
+
+        const stBadge = `<span class="badge" style="background:${s.bg};color:${s.color};border:1px solid ${s.border};font-weight:800;font-size:0.7rem;padding:4px 8px;white-space:nowrap;"><i class="fa-solid ${s.icon} me-1"></i>${s.label}</span>`;
+
+        let actionHtml = '<span class="text-muted" style="font-size:0.75rem;">—</span>';
+        if (stKey === 'pending_dou' && !_fodIsReadOnly) {
+            actionHtml = `
+                <div class="d-inline-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-success px-2 py-1" style="font-size:0.74rem;font-weight:700;border-radius:6px;white-space:nowrap;"
+                            onclick="approveFodCondemn(${r.id}, '${_fodEscapeHtml(r.unit_name)}', '${_fodEscapeHtml(r.item_name)}', ${r.req_ser}, ${r.req_pws})">
+                        <i class="fa-solid fa-check me-1"></i>Approve
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger px-2 py-1" style="font-size:0.74rem;font-weight:700;border-radius:6px;white-space:nowrap;"
+                            onclick="openRejectFodCondemn(${r.id}, '${_fodEscapeHtml(r.unit_name)}', '${_fodEscapeHtml(r.item_name)}')">
+                        <i class="fa-solid fa-xmark"></i> Reject
+                    </button>
+                </div>
+            `;
+        } else if (stKey === 'approved') {
+            actionHtml = `<span style="font-size:0.74rem;color:#047857;font-weight:600;">Approved by ${_fodEscapeHtml(revName || 'DOU / FOD')}</span>`;
+        } else if (stKey === 'rejected') {
+            actionHtml = `<span style="font-size:0.74rem;color:#b91c1c;" title="${_fodEscapeHtml(r.rejection_reason || '')}">Rejected by ${_fodEscapeHtml(revName || '—')}</span>`;
+        }
+
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = '1px solid var(--border-dim)';
+        tr.innerHTML = `
+            <td style="padding:10px 12px;font-weight:700;white-space:nowrap;">${_fodEscapeHtml((r.unit_name || '').replace(/_/g, ' '))}</td>
+            <td style="padding:10px 12px;font-weight:600;color:var(--text-secondary);white-space:nowrap;">${_fodEscapeHtml((r.parent_dou_name || '').replace(/_/g, ' '))}</td>
+            <td style="padding:10px 12px;font-weight:600;white-space:nowrap;">${_fodEscapeHtml(r.item_name)}</td>
+            <td style="padding:10px 12px;white-space:nowrap;"><span style="font-family:monospace;font-weight:700;color:#dc2626;">${_fodEscapeHtml(r.condemnation_no || '—')}</span></td>
+            <td class="text-center fw-bold" style="color:#dc2626;">${r.req_ser}</td>
+            <td class="text-center fw-bold" style="color:#dc2626;">${r.req_pws}</td>
+            <td class="text-center">${pdfBtn}</td>
+            <td class="text-center">${r.salvage_rv ? yesBadge : noBadge}</td>
+            <td class="text-center">${r.destruction_certificate ? yesBadge : noBadge}</td>
+            <td style="padding:10px 12px;white-space:nowrap;">${revInfo}</td>
+            <td class="text-center" style="white-space:nowrap;">${stBadge}</td>
+            <td class="text-end" style="padding:10px 14px;white-space:nowrap;">${actionHtml}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function showFodCondemnAlert(type, message) {
+    const al = document.getElementById('fodCondemnActionAlert');
+    if (!al) return;
+    al.className = `alert alert-${type} py-2 mb-3`;
+    al.style.fontSize = '0.84rem';
+    al.style.borderRadius = '8px';
+    al.innerHTML = message;
+    al.style.display = 'block';
+    setTimeout(() => { al.style.display = 'none'; }, 4500);
+}
+
+function approveFodCondemn(id, unitName, itemName, ser, pws) {
+    if (!confirm(`2 FOD Approval: Condemn ${ser} SER, ${pws} PWS for ${unitName} (${itemName})?\n\nThis will update the unit's condemned stock.`)) {
+        return;
+    }
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    fetch(`/scme/api/condemnation-requests/${id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf }
+    })
+    .then(r => r.json())
+    .then(data => {
+        if (data.success) {
+            showFodCondemnAlert('success', `<i class="fa-solid fa-circle-check me-1"></i>${_fodEscapeHtml(data.message)}`);
+            loadFodCondemnRequests();
+        } else {
+            showFodCondemnAlert('danger', `<i class="fa-solid fa-circle-exclamation me-1"></i>${_fodEscapeHtml(data.message || 'Approval failed.')}`);
+        }
+    })
+    .catch(() => showFodCondemnAlert('danger', 'Network error during FOD approval.'));
+}
+
+function openRejectFodCondemn(id, unitName, itemName) {
+    document.getElementById('rejectFodCondemnReqId').value = id;
+    document.getElementById('rejectFodCondemnUnitItem').textContent = `${unitName} — ${itemName}`;
+    document.getElementById('rejectFodCondemnReason').value = '';
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalFodCondemnReject')).show();
+}
+
+function submitFodCondemnReject() {
+    const id = document.getElementById('rejectFodCondemnReqId').value;
+    const reason = document.getElementById('rejectFodCondemnReason').value.trim();
+    const btn = document.getElementById('btnConfirmFodRejectCondemn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-1"></i> Rejecting...';
+
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    fetch(`/scme/api/condemnation-requests/${id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ rejection_reason: reason })
+    })
+    .then(r => r.json())
+    .then(data => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-ban me-1"></i> Confirm Rejection';
+        bootstrap.Modal.getInstance(document.getElementById('modalFodCondemnReject'))?.hide();
+        if (data.success) {
+            showFodCondemnAlert('warning', `<i class="fa-solid fa-circle-check me-1"></i>${_fodEscapeHtml(data.message)}`);
+            loadFodCondemnRequests();
+        } else {
+            showFodCondemnAlert('danger', `<i class="fa-solid fa-circle-exclamation me-1"></i>${_fodEscapeHtml(data.message || 'Rejection failed.')}`);
+        }
+    })
+    .catch(() => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-ban me-1"></i> Confirm Rejection';
+        showFodCondemnAlert('danger', 'Network error during rejection.');
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    fetch('/scme/api/condemnation-requests')
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.success) {
+                const pCount = data.pending_dou_count || 0;
+                const badge = document.getElementById('fodCondemnPendingBadge');
+                if (badge) {
+                    badge.textContent = pCount;
+                    badge.style.display = pCount > 0 ? 'inline-block' : 'none';
+                }
+            }
+        })
+        .catch(() => {});
+});
+</script>
 {% endblock %}

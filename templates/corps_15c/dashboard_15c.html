@@ -1,0 +1,600 @@
+{% extends '/base.html' %}
+
+{% block page_title %}15C Corps HQ Overview (Read-Only){% endblock %}
+
+{% block sidebar_nav %}
+<a href="/15c/" class="nav-item active">
+    <i class="fa-solid fa-gauge-high"></i>
+    <span class="nav-tooltip">15C Overview</span>
+</a>
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers (View Only)</span>
+</a>
+{% endblock %}
+
+{% block head %}
+<style>
+    .c15-wrap {
+        padding: 18px 24px 36px;
+        max-width: 1520px;
+        margin: 0 auto;
+    }
+
+    .c15-banner {
+        background: rgba(2, 132, 199, 0.08);
+        border: 1px solid rgba(2, 132, 199, 0.28);
+        border-radius: 14px;
+        padding: 12px 18px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 20px;
+    }
+
+    .c15-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 16px;
+        margin-bottom: 22px;
+    }
+    @media (max-width: 1100px) { .c15-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .c15-kpi-grid { grid-template-columns: 1fr; } }
+
+    .c15-kpi {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-dim);
+        border-radius: 16px;
+        padding: 18px 20px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        cursor: pointer;
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+        box-shadow: 0 3px 12px rgba(0, 0, 0, 0.03);
+    }
+    .c15-kpi:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.06);
+    }
+    .c15-kpi-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+        flex-shrink: 0;
+    }
+    .c15-kpi-val {
+        font-size: 1.45rem;
+        font-weight: 800;
+        color: var(--text-primary);
+        line-height: 1.15;
+    }
+    .c15-kpi-lbl {
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--text-secondary);
+    }
+    .c15-kpi-sub {
+        font-size: 0.74rem;
+        color: var(--text-muted);
+        font-weight: 600;
+        margin-top: 2px;
+    }
+
+    .c15-charts-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 18px;
+        margin-bottom: 22px;
+    }
+    @media (max-width: 1100px) { .c15-charts-grid { grid-template-columns: 1fr; } }
+
+    .c15-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-dim);
+        border-radius: 16px;
+        box-shadow: 0 3px 14px rgba(0, 0, 0, 0.03);
+        overflow: hidden;
+        margin-bottom: 22px;
+    }
+
+    .c15-card-head {
+        padding: 14px 20px;
+        background: var(--bg-raised);
+        border-bottom: 1px solid var(--border-dim);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .c15-card-title {
+        font-size: 0.92rem;
+        font-weight: 800;
+        color: var(--text-primary);
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .c15-tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .c15-tab-btn {
+        padding: 7px 14px;
+        border-radius: 9px;
+        border: 1px solid var(--border-dim);
+        background: var(--bg-surface);
+        color: var(--text-secondary);
+        font-size: 0.8rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.16s ease;
+    }
+    .c15-tab-btn.active {
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+    }
+
+    .c15-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+    .c15-table th {
+        background: var(--bg-raised);
+        color: var(--text-secondary);
+        font-size: 0.72rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        padding: 11px 12px;
+        border-bottom: 1px solid var(--border-dim);
+        white-space: nowrap;
+    }
+    .c15-table td {
+        padding: 10px 12px;
+        font-size: 0.84rem;
+        color: var(--text-primary);
+        border-bottom: 1px solid var(--border-dim);
+        white-space: nowrap;
+    }
+    .c15-table tbody tr:hover {
+        background: var(--accent-muted);
+    }
+    .highcharts-credits { display: none !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="c15-wrap">
+    <!-- TOP READ-ONLY BANNER + DIVISION FILTER -->
+    <div class="c15-banner">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="badge bg-primary" style="font-size: 0.76rem; padding: 6px 10px; border-radius: 7px;">
+                <i class="fa-solid fa-eye me-1"></i> READ ONLY
+            </span>
+            <div style="font-size: 0.9rem; font-weight: 700; color: #0369a1;">
+                HQ 15 Corps ({{ username }}) — Issue, Condemnation, Deficiency &amp; Demand Monitor
+            </div>
+        </div>
+        <form method="GET" action="/15c/" class="d-flex align-items-center gap-2">
+            <label for="c15DivFilter" class="mb-0" style="font-size: 0.76rem; font-weight: 800; color: var(--text-secondary);">DIVISION / DOU:</label>
+            <select id="c15DivFilter" name="div" class="form-select form-select-sm" onchange="this.form.submit()" style="width: 190px; border-radius: 8px; font-weight: 600;">
+                <option value="">All Divisions (15 Corps)</option>
+                {% for d in all_divs %}
+                <option value="{{ d }}" {% if selected_div == d %}selected{% endif %}>{{ d.replace('_', ' ').upper() }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </div>
+
+    <!-- 4 CORE KPI CARDS: ISSUE | CONDEMNATION | DEFI | DEMAND -->
+    <div class="c15-kpi-grid">
+        <div class="c15-kpi" onclick="switch15cTab('issue')">
+            <div class="c15-kpi-icon" style="background: rgba(16, 185, 129, 0.12); color: #059669;">
+                <i class="fa-solid fa-truck-ramp-box"></i>
+            </div>
+            <div>
+                <div class="c15-kpi-lbl">Total Issued (All Items)</div>
+                <div class="c15-kpi-val">{{ "{:,}".format(kpis.total_issued) }}</div>
+                <div class="c15-kpi-sub">{{ kpis.voucher_count }} Issue Vouchers</div>
+            </div>
+        </div>
+
+        <div class="c15-kpi" onclick="switch15cTab('condemnation')">
+            <div class="c15-kpi-icon" style="background: rgba(245, 158, 11, 0.14); color: #d97706;">
+                <i class="fa-solid fa-file-circle-exclamation"></i>
+            </div>
+            <div>
+                <div class="c15-kpi-lbl">Total Condemnation</div>
+                <div class="c15-kpi-val">{{ "{:,}".format(kpis.total_condemned) }}</div>
+                <div class="c15-kpi-sub">{{ kpis.total_cond_pending }} Pending Review ({{ kpis.cond_req_count }} Reqs)</div>
+            </div>
+        </div>
+
+        <div class="c15-kpi" onclick="switch15cTab('defi')">
+            <div class="c15-kpi-icon" style="background: rgba(239, 68, 68, 0.12); color: #dc2626;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+                <div class="c15-kpi-lbl">Total Deficiency (Defi)</div>
+                <div class="c15-kpi-val" style="color: #dc2626;">{{ "{:,}".format(kpis.total_defi) }}</div>
+                <div class="c15-kpi-sub">Auth: {{ "{:,}".format(kpis.total_auth) }} | Held: {{ "{:,}".format(kpis.total_held) }}</div>
+            </div>
+        </div>
+
+        <div class="c15-kpi" onclick="switch15cTab('demand')">
+            <div class="c15-kpi-icon" style="background: rgba(59, 130, 246, 0.12); color: #2563eb;">
+                <i class="fa-solid fa-clipboard-list"></i>
+            </div>
+            <div>
+                <div class="c15-kpi-lbl">Total Demand</div>
+                <div class="c15-kpi-val" style="color: #2563eb;">{{ "{:,}".format(kpis.total_demand) }}</div>
+                <div class="c15-kpi-sub">{{ kpis.demand_req_count }} Unit Req + Replenishment</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN DATA SECTION WITH TABS -->
+    <div class="c15-card">
+        <div class="c15-card-head">
+            <div class="c15-tabs">
+                <button type="button" class="c15-tab-btn active" data-tab="overview" onclick="switch15cTab('overview')">
+                    <i class="fa-solid fa-table-list"></i> All Items Summary ({{ item_summary|length }})
+                </button>
+                <button type="button" class="c15-tab-btn" data-tab="issue" onclick="switch15cTab('issue')">
+                    <i class="fa-solid fa-truck-ramp-box"></i> Issue Ledger &amp; Vouchers
+                </button>
+                <button type="button" class="c15-tab-btn" data-tab="condemnation" onclick="switch15cTab('condemnation')">
+                    <i class="fa-solid fa-circle-minus"></i> Condemnation ({{ condemnation_list|length }})
+                </button>
+                <button type="button" class="c15-tab-btn" data-tab="defi" onclick="switch15cTab('defi')">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Deficiency (Defi)
+                </button>
+                <button type="button" class="c15-tab-btn" data-tab="demand" onclick="switch15cTab('demand')">
+                    <i class="fa-solid fa-clipboard-list"></i> Demands
+                </button>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="text" id="c15SearchInput" class="form-control form-control-sm" placeholder="Search item / unit..." style="width: 210px; border-radius: 8px;">
+                <select id="c15TypeFilter" class="form-select form-select-sm" style="width: 130px; border-radius: 8px;">
+                    <option value="">All Types</option>
+                    <option value="ECC">ECC</option>
+                    <option value="SCME">SCME</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- TAB 1: ALL ITEMS OVERVIEW (ISSUE + CONDEMNATION + DEFI + DEMAND) -->
+        <div id="tabPanelOverview" class="c15-tab-panel" style="overflow-x: auto;">
+            <table class="c15-table">
+                <thead>
+                    <tr>
+                        <th style="text-align: center; width: 55px;">#</th>
+                        <th>Item Name</th>
+                        <th style="text-align: center;">Type</th>
+                        <th style="text-align: center;">Cat</th>
+                        <th style="text-align: center; color: #0284c7;">Auth</th>
+                        <th style="text-align: center; color: #059669;">Held</th>
+                        <th style="text-align: center; color: #047857;">Issue</th>
+                        <th style="text-align: center; color: #d97706;">Condemnation</th>
+                        <th style="text-align: center; color: #dc2626;">Defi</th>
+                        <th style="text-align: center; color: #2563eb;">Demand</th>
+                    </tr>
+                </thead>
+                <tbody id="c15OverviewBody">
+                    {% for row in item_summary %}
+                    <tr class="c15-filter-row" data-name="{{ row.item_name|lower }}" data-type="{{ row.item_type }}">
+                        <td style="text-align: center; font-weight: 700;">{{ loop.index }}</td>
+                        <td style="font-weight: 700;">{{ row.item_name }}</td>
+                        <td style="text-align: center;">
+                            <span class="badge" style="background: rgba(99, 102, 241, 0.12); color: #4f46e5;">{{ row.item_type }}</span>
+                        </td>
+                        <td style="text-align: center;">{{ row.category }}</td>
+                        <td style="text-align: center; font-weight: 700;">{{ "{:,}".format(row.auth) }}</td>
+                        <td style="text-align: center; font-weight: 700;">{{ "{:,}".format(row.held) }}</td>
+                        <td style="text-align: center;">
+                            <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #059669; font-weight: 800;">{{ "{:,}".format(row.issued) }}</span>
+                        </td>
+                        <td style="text-align: center;">
+                            {% if row.cond_approved > 0 or row.cond_pending > 0 %}
+                                <span class="badge" style="background: rgba(245, 158, 11, 0.14); color: #b45309; font-weight: 800;">
+                                    {{ row.cond_approved }}{% if row.cond_pending > 0 %} (+{{ row.cond_pending }} Pend){% endif %}
+                                </span>
+                            {% else %}
+                                <span class="text-muted">0</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align: center;">
+                            {% if row.defi > 0 %}
+                                <span class="badge" style="background: rgba(239, 68, 68, 0.12); color: #dc2626; font-weight: 800;">{{ "{:,}".format(row.defi) }}</span>
+                            {% elif row.surplus > 0 %}
+                                <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #059669; font-weight: 800;">+{{ "{:,}".format(row.surplus) }}</span>
+                            {% else %}
+                                <span class="text-muted">0</span>
+                            {% endif %}
+                        </td>
+                        <td style="text-align: center;">
+                            {% if row.demand > 0 %}
+                                <span class="badge" style="background: rgba(37, 99, 235, 0.12); color: #2563eb; font-weight: 800;">{{ "{:,}".format(row.demand) }}</span>
+                            {% else %}
+                                <span class="text-muted">0</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TAB 2: ISSUE LEDGER & VOUCHERS -->
+        <div id="tabPanelIssue" class="c15-tab-panel d-none" style="overflow-x: auto;">
+            {% if vouchers %}
+            <div class="p-3 pb-1"><strong style="font-size: 0.85rem; color: var(--text-secondary);">Recent Issue Vouchers (View / Print Only)</strong></div>
+            <table class="c15-table mb-3">
+                <thead>
+                    <tr>
+                        <th>Voucher No</th>
+                        <th>Issued By</th>
+                        <th>Issued To</th>
+                        <th>Item</th>
+                        <th style="text-align: center;">SER</th>
+                        <th style="text-align: center;">PWS</th>
+                        <th style="text-align: center;">Total</th>
+                        <th>Date</th>
+                        <th style="text-align: center;">View</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for v in vouchers %}
+                    <tr class="c15-filter-row" data-name="{{ (v.item_name ~ ' ' ~ v.received_by ~ ' ' ~ v.voucher_no)|lower }}" data-type="">
+                        <td style="font-weight: 700;">{{ v.voucher_no }}</td>
+                        <td>{{ v.issued_by }}</td>
+                        <td style="font-weight: 700; color: #059669;">{{ v.received_by }}</td>
+                        <td>{{ v.item_name }}</td>
+                        <td style="text-align: center;">{{ v.ser_qty }}</td>
+                        <td style="text-align: center;">{{ v.pws_qty }}</td>
+                        <td style="text-align: center; font-weight: 800;">{{ v.total_qty }}</td>
+                        <td>{{ v.issued_at }}</td>
+                        <td style="text-align: center;">
+                            <a href="{{ v.view_url }}" target="_blank" class="btn btn-sm btn-outline-primary" style="border-radius: 7px; font-size: 0.75rem;">
+                                <i class="fa-solid fa-eye me-1"></i>View
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+
+            <div class="p-3 pb-1"><strong style="font-size: 0.85rem; color: var(--text-secondary);">Issue Transactions Ledger</strong></div>
+            <table class="c15-table">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Issued By</th>
+                        <th>Received By</th>
+                        <th>Item Name</th>
+                        <th style="text-align: center;">Type</th>
+                        <th style="text-align: center;">SER</th>
+                        <th style="text-align: center;">PWS</th>
+                        <th style="text-align: center;">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for t in issue_ledger %}
+                    <tr class="c15-filter-row" data-name="{{ (t.item_name ~ ' ' ~ t.received_by ~ ' ' ~ t.issued_by)|lower }}" data-type="{{ t.item_type }}">
+                        <td>{{ t.timestamp }}</td>
+                        <td>{{ t.issued_by }}</td>
+                        <td style="font-weight: 700; color: #059669;">{{ t.received_by }}</td>
+                        <td style="font-weight: 600;">{{ t.item_name }}</td>
+                        <td style="text-align: center;">{{ t.type }}</td>
+                        <td style="text-align: center;">{{ "{:,}".format(t.ser) }}</td>
+                        <td style="text-align: center;">{{ "{:,}".format(t.pws) }}</td>
+                        <td style="text-align: center; font-weight: 800;">{{ "{:,}".format(t.total) }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="text-center text-muted py-4">No issue transactions recorded.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TAB 3: CONDEMNATION (READ-ONLY) -->
+        <div id="tabPanelCondemnation" class="c15-tab-panel d-none" style="overflow-x: auto;">
+            <table class="c15-table">
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>DOU</th>
+                        <th>Item Name</th>
+                        <th>Condemnation No</th>
+                        <th style="text-align: center;">SER</th>
+                        <th style="text-align: center;">PWS</th>
+                        <th style="text-align: center;">Document</th>
+                        <th style="text-align: center;">Status</th>
+                        <th>Reviewed By</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in condemnation_list %}
+                    <tr class="c15-filter-row" data-name="{{ (c.unit_name ~ ' ' ~ c.parent_dou_name ~ ' ' ~ c.item_name ~ ' ' ~ c.condemnation_no)|lower }}" data-type="">
+                        <td style="font-weight: 700;">{{ c.unit_name }}</td>
+                        <td>{{ c.parent_dou_name }}</td>
+                        <td style="font-weight: 600;">{{ c.item_name }}</td>
+                        <td><code>{{ c.condemnation_no }}</code></td>
+                        <td style="text-align: center; font-weight: 700;">{{ c.req_ser }}</td>
+                        <td style="text-align: center; font-weight: 700;">{{ c.req_pws }}</td>
+                        <td style="text-align: center;">
+                            {% if c.pdf_url %}
+                            <a href="{{ c.pdf_url }}" target="_blank" class="btn btn-sm btn-outline-danger" style="border-radius: 7px; font-size: 0.74rem;">View PDF</a>
+                            {% else %}—{% endif %}
+                        </td>
+                        <td style="text-align: center;">
+                            {% if c.status == 'approved' %}
+                                <span class="badge bg-success">APPROVED</span>
+                            {% elif c.status == 'rejected' %}
+                                <span class="badge bg-danger">REJECTED</span>
+                            {% else %}
+                                <span class="badge bg-warning text-dark">PENDING DOU/FOD</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ c.fod_reviewed_by or c.dou_reviewed_by or c.reviewed_by or '—' }}</td>
+                        <td>{{ c.created_at }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" class="text-center text-muted py-4">No condemnation records found.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TAB 4: DEFICIENCY (DEFI) -->
+        <div id="tabPanelDefi" class="c15-tab-panel d-none" style="overflow-x: auto;">
+            <table class="c15-table">
+                <thead>
+                    <tr>
+                        <th style="text-align: center;">#</th>
+                        <th>Item Name</th>
+                        <th style="text-align: center;">Type</th>
+                        <th style="text-align: center;">Category</th>
+                        <th style="text-align: center;">Auth</th>
+                        <th style="text-align: center;">Held</th>
+                        <th style="text-align: center; color: #dc2626;">Deficiency (Defi)</th>
+                        <th style="text-align: center;">Fulfillment %</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in item_summary|sort(attribute='defi', reverse=True) if row.defi > 0 %}
+                    {% set pct = ((row.held / row.auth * 100) if row.auth > 0 else 100)|round(1) %}
+                    <tr class="c15-filter-row" data-name="{{ row.item_name|lower }}" data-type="{{ row.item_type }}">
+                        <td style="text-align: center;">{{ loop.index }}</td>
+                        <td style="font-weight: 700;">{{ row.item_name }}</td>
+                        <td style="text-align: center;">{{ row.item_type }}</td>
+                        <td style="text-align: center;">{{ row.category }}</td>
+                        <td style="text-align: center;">{{ "{:,}".format(row.auth) }}</td>
+                        <td style="text-align: center;">{{ "{:,}".format(row.held) }}</td>
+                        <td style="text-align: center; font-weight: 800; color: #dc2626;">{{ "{:,}".format(row.defi) }}</td>
+                        <td style="text-align: center; font-weight: 700;">{{ pct }}%</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- TAB 5: DEMANDS (UNIT REQUESTS + REPLENISHMENT DEMAND) -->
+        <div id="tabPanelDemand" class="c15-tab-panel d-none" style="overflow-x: auto;">
+            {% if demand_requests %}
+            <div class="p-3 pb-1"><strong style="font-size: 0.85rem; color: var(--text-secondary);">Unit Demand Requests</strong></div>
+            <table class="c15-table mb-3">
+                <thead>
+                    <tr>
+                        <th>Requested By</th>
+                        <th>Item Name</th>
+                        <th style="text-align: center;">Qty Demanded</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Reason / Remarks</th>
+                        <th>Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in demand_requests %}
+                    <tr class="c15-filter-row" data-name="{{ (d.item_name ~ ' ' ~ d.requested_by)|lower }}" data-type="">
+                        <td style="font-weight: 700;">{{ d.requested_by }}</td>
+                        <td style="font-weight: 600;">{{ d.item_name }}</td>
+                        <td style="text-align: center; font-weight: 800; color: #2563eb;">{{ "{:,}".format(d.quantity) }}</td>
+                        <td>{{ d.priority }}</td>
+                        <td><span class="badge bg-info text-dark">{{ d.status }}</span></td>
+                        <td>{{ d.reason }} {{ d.remarks }}</td>
+                        <td>{{ d.created_at }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% endif %}
+
+            <div class="p-3 pb-1"><strong style="font-size: 0.85rem; color: var(--text-secondary);">Replenishment Demand Summary (Shortfall / Condemned Replacement)</strong></div>
+            <table class="c15-table">
+                <thead>
+                    <tr>
+                        <th style="text-align: center;">#</th>
+                        <th>Item Name</th>
+                        <th style="text-align: center;">Type</th>
+                        <th style="text-align: center;">Defi</th>
+                        <th style="text-align: center;">Condemned</th>
+                        <th style="text-align: center;">Unit Requests</th>
+                        <th style="text-align: center; color: #2563eb;">Total Demand</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in item_summary|sort(attribute='demand', reverse=True) if row.demand > 0 %}
+                    <tr class="c15-filter-row" data-name="{{ row.item_name|lower }}" data-type="{{ row.item_type }}">
+                        <td style="text-align: center;">{{ loop.index }}</td>
+                        <td style="font-weight: 700;">{{ row.item_name }}</td>
+                        <td style="text-align: center;">{{ row.item_type }}</td>
+                        <td style="text-align: center; color: #dc2626; font-weight: 700;">{{ "{:,}".format(row.defi) }}</td>
+                        <td style="text-align: center; color: #b45309; font-weight: 700;">{{ "{:,}".format(row.cond_approved) }}</td>
+                        <td style="text-align: center;">{{ "{:,}".format(row.explicit_demand) }}</td>
+                        <td style="text-align: center; font-weight: 800; color: #2563eb;">{{ "{:,}".format(row.demand) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+function switch15cTab(tabKey) {
+    document.querySelectorAll('.c15-tab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tabKey);
+    });
+    const map = {
+        overview: 'tabPanelOverview',
+        issue: 'tabPanelIssue',
+        condemnation: 'tabPanelCondemnation',
+        defi: 'tabPanelDefi',
+        demand: 'tabPanelDemand',
+    };
+    Object.keys(map).forEach(k => {
+        const el = document.getElementById(map[k]);
+        if (el) el.classList.toggle('d-none', k !== tabKey);
+    });
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    const searchEl = document.getElementById('c15SearchInput');
+    const typeEl = document.getElementById('c15TypeFilter');
+
+    function applyFilter() {
+        const q = (searchEl?.value || '').trim().toLowerCase();
+        const tp = (typeEl?.value || '').trim().toUpperCase();
+        document.querySelectorAll('.c15-filter-row').forEach(row => {
+            const name = row.dataset.name || '';
+            const rtype = (row.dataset.type || '').toUpperCase();
+            const matchQ = !q || name.includes(q);
+            const matchT = !tp || !rtype || rtype === tp;
+            row.style.display = (matchQ && matchT) ? '' : 'none';
+        });
+    }
+    if (searchEl) searchEl.addEventListener('input', applyFilter);
+    if (typeEl) typeEl.addEventListener('change', applyFilter);
+});
+</script>
+{% endblock %}

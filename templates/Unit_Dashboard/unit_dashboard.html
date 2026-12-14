@@ -31,9 +31,17 @@
     <i class="fa-solid fa-gauge-high"></i>
     <span class="nav-tooltip">Dashboard</span>
 </a>
+<a href="/unit/available-stock" class="nav-item">
+    <i class="fa-solid fa-boxes-stacked"></i>
+    <span class="nav-tooltip">Available Stock</span>
+</a>
 <a href="/unit/monthly-reports" class="nav-item">
     <i class="fa-solid fa-file-invoice"></i>
     <span class="nav-tooltip">Monthly Reports</span>
+</a>
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
 </a>
 <a href="javascript:void(0)" class="nav-item" onclick="openLogsModal()" title="Logs">
     <i class="fa-solid fa-clock-rotate-left"></i>
@@ -304,7 +312,34 @@
     <script src="{{ url_for('static', filename='chart.umd.min.js') }}"></script>
     <script src="{{ url_for('static', filename='highcharts.js') }}"></script>
 
-    <!-- ROW 1: ITEM ANALYSIS & TOP DEFI ITEMS -->
+    <!-- ROW 1: OVERALL ANALYSIS (AUTH, HELD & DEFI) -->
+    <div class="row g-4 mb-4">
+        <div class="col-12">
+            <div class="card h-100" style="background: var(--bg-surface); border: 1px solid var(--border-dim); border-radius: 16px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);">
+                <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: var(--bg-raised); border-bottom: 1px solid var(--border-dim); padding: 14px 20px; border-radius: 16px 16px 0 0;">
+                    <h6 class="mb-0 font-weight-bold" style="color: var(--text-primary); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-chart-column text-primary"></i> Overall Analysis
+                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" title="Overall Analysis Information" data-bs-content="Visualizes Authorization (AUTH), Stock Held (HELD), and Deficiency (DEFI) for ECC items by Category for this unit."></i>
+                    </h6>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="overallCategoryFilter" style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin: 0;">
+                            <i class="fa-solid fa-filter me-1"></i>Category:
+                        </label>
+                        <select id="overallCategoryFilter" class="form-select form-select-sm" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-size: 0.78rem;" aria-label="Select Category for Overall Analysis">
+                            <option value="CAT-I" selected>CAT I</option>
+                            <option value="CAT-II">CAT II</option>
+                            <option value="ALL">ALL CATEGORIES</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="card-body" style="padding: 20px; position: relative;">
+                    <div id="overallAnalysisBarChart" data-chart='{{ overall_analysis_data | tojson }}' style="width: 100%; min-height: 380px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ROW 2: ITEM ANALYSIS & TOP DEFI ITEMS -->
     <div class="row g-4 mb-4">
         <!-- GRAPH 1: ITEM ANALYSIS BAR GRAPH -->
         <div class="col-lg-6">
@@ -361,35 +396,64 @@
         </div>
     </div>
 
-    <!-- ROW 3: OVERALL ANALYSIS (AUTH vs DEFI) -->
+    <!-- ROW 2: STOCK SHARE (PIE) & SER vs PWS STOCK (COLUMN) -->
     <div class="row g-4 mb-4">
-        <!-- GRAPH 5: OVERALL ANALYSIS -->
-        <div class="col-12">
+        <div class="col-lg-6">
             <div class="card h-100" style="background: var(--bg-surface); border: 1px solid var(--border-dim); border-radius: 16px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);">
                 <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: var(--bg-raised); border-bottom: 1px solid var(--border-dim); padding: 14px 20px; border-radius: 16px 16px 0 0;">
                     <h6 class="mb-0 font-weight-bold" style="color: var(--text-primary); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
-                        <i class="fa-solid fa-chart-column text-primary"></i> Overall Analysis
-                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" title="Overall Analysis Information" data-bs-content="Visualizes Authorization (AUTH) vs Stock Held (HELD) for ECC items by Category for this unit."></i>
+                        <i class="fa-solid fa-chart-pie text-success"></i> ECC SPARE
+                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" title="Spare Stock Information" data-bs-content="Visualizes spare stock across ECC items or per-item distribution (Unit Spare vs Issued to Troops vs Condemned)."></i>
+                    </h6>
+                    <select id="unitPieItemFilter" class="form-select form-select-sm" style="width: auto; max-width: 185px; font-size: 0.75rem; background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-weight: 600; border-radius: 8px;" aria-label="Select item for spare stock">
+                        <option value="__ALL__" selected>All Spare Items</option>
+                        {% for rec in active_unit_records %}
+                        <option value="{{ rec.item_name }}">{{ rec.item_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="card-body" style="padding: 18px 20px; position: relative;">
+                    {% if active_unit_records %}
+                    <div id="unitEccSharePieChart" style="width: 100%; height: 340px;"></div>
+                    {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fa-solid fa-chart-pie fa-2x mb-2 d-block" style="opacity: 0.3;"></i>
+                        No stock data available to plot stock share.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card h-100" style="background: var(--bg-surface); border: 1px solid var(--border-dim); border-radius: 16px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);">
+                <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: var(--bg-raised); border-bottom: 1px solid var(--border-dim); padding: 14px 20px; border-radius: 16px 16px 0 0;">
+                    <h6 class="mb-0 font-weight-bold" style="color: var(--text-primary); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
+                        <i class="fa-solid fa-chart-column text-success"></i> SER vs PWS Stock
                     </h6>
                     <div class="d-flex align-items-center gap-2">
-                        <label for="overallCategoryFilter" style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin: 0;">
-                            <i class="fa-solid fa-filter me-1"></i>Category:
-                        </label>
-                        <select id="overallCategoryFilter" class="form-select form-select-sm" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-size: 0.78rem;" aria-label="Select Category for Overall Analysis">
-                            <option value="CAT-I" selected>CAT I</option>
-                            <option value="CAT-II">CAT II</option>
-                            <option value="ALL">ALL CATEGORIES</option>
-                        </select>
+                        <button type="button" id="unitSerPwsPrevBtn" class="btn btn-sm btn-outline-secondary" style="width: 28px; height: 28px; padding: 0; border-radius: 6px; font-size: 0.7rem;" aria-label="Previous Page">
+                            <i class="fa-solid fa-chevron-left"></i>
+                        </button>
+                        <span id="unitSerPwsPageInd" style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); min-width: 36px; text-align: center;">1 / 1</span>
+                        <button type="button" id="unitSerPwsNextBtn" class="btn btn-sm btn-outline-secondary" style="width: 28px; height: 28px; padding: 0; border-radius: 6px; font-size: 0.7rem;" aria-label="Next Page">
+                            <i class="fa-solid fa-chevron-right"></i>
+                        </button>
                     </div>
                 </div>
-                <div class="card-body" style="padding: 20px; position: relative;">
-                    <div id="overallAnalysisBarChart" data-chart='{{ overall_analysis_data | tojson }}' style="width: 100%; min-height: 380px;"></div>
+                <div class="card-body" style="padding: 18px 20px; position: relative;">
+                    {% if active_unit_records %}
+                    <div id="unitSerPwsColumnChart" style="width: 100%; height: 340px;"></div>
+                    {% else %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fa-solid fa-chart-column fa-2x mb-2 d-block" style="opacity: 0.3;"></i>
+                        No SER/PWS stock data available.
+                    </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
     </div>
-
-
 
 </div>
 
@@ -2447,6 +2511,7 @@
 
         // Initialize Unit Graphs
         initUnitDefiRankChart();
+        initUnitHighchartsShareAndSerPws();
         renderOverallAnalysisChart();
 
         // Initialize Company Based Stock with TPS chart
@@ -2454,6 +2519,164 @@
             initUnitCoyTpsChart();
         }
     });
+
+    // ---- UNIT HIGHCHARTS ECC SPARE PIE & SER vs PWS BAR CHART ----
+    function initUnitHighchartsShareAndSerPws() {
+        if (typeof Highcharts === 'undefined' || !unitRecordsData || unitRecordsData.length === 0) return;
+
+        const cs = getComputedStyle(document.documentElement);
+        const textPrimary = cs.getPropertyValue('--text-primary').trim() || '#1a2420';
+        const textSecondary = cs.getPropertyValue('--text-secondary').trim() || '#4d6358';
+        const borderDim = cs.getPropertyValue('--border-dim').trim() || '#e2e7e4';
+        const bgSurface = cs.getPropertyValue('--bg-surface').trim() || '#ffffff';
+
+        // 1. ECC SPARE Pie Chart (Highcharts)
+        const pieEl = document.getElementById('unitEccSharePieChart');
+        const pieFilter = document.getElementById('unitPieItemFilter');
+        if (pieEl && pieFilter) {
+            function getUnitPiePoints(key) {
+                if (key === '__ALL__') {
+                    return unitRecordsData
+                        .map(r => {
+                            const held = Number(r.held || 0);
+                            const tpsObj = (unitTpsData || {})[r.item_name] || { ser: 0, pws: 0 };
+                            const tps = Number(tpsObj.ser || 0) + Number(tpsObj.pws || 0);
+                            const spare = Math.max(0, held - tps);
+                            return { name: r.item_name, y: spare };
+                        })
+                        .filter(pt => pt.y > 0)
+                        .sort((a, b) => b.y - a.y)
+                        .slice(0, 8);
+                }
+                const rec = unitRecordsData.find(r => r.item_name === key);
+                if (!rec) return [];
+                const held = Number(rec.held || 0);
+                const tpsObj = (unitTpsData || {})[key] || { ser: 0, pws: 0 };
+                const tps = Number(tpsObj.ser || 0) + Number(tpsObj.pws || 0);
+                const cond = Number(rec.condemned_ser || 0) + Number(rec.condemned_pws || 0);
+                const spare = Math.max(0, held - tps);
+                return [
+                    { name: 'Unit Spare', y: spare },
+                    { name: 'Issued to Troops', y: tps },
+                    { name: 'Condemned', y: cond }
+                ].filter(pt => pt.y > 0);
+            }
+
+            const unitPieChart = Highcharts.chart('unitEccSharePieChart', {
+                chart: { type: 'pie', backgroundColor: 'transparent' },
+                title: { text: null },
+                tooltip: {
+                    pointFormat: '{series.name}: <b>{point.y}</b> ({point.percentage:.1f}%)',
+                    backgroundColor: bgSurface,
+                    borderWidth: 1,
+                    borderColor: borderDim,
+                    style: { color: textPrimary }
+                },
+                plotOptions: {
+                    pie: {
+                        allowPointSelect: true,
+                        cursor: 'pointer',
+                        colors: ['#60a5fa', '#374151', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6', '#f97316'],
+                        dataLabels: {
+                            enabled: true,
+                            format: '<b>{point.name}</b>: {point.percentage:.1f}%',
+                            style: {
+                                color: textPrimary,
+                                fontWeight: 'bold',
+                                fontSize: '9.5px',
+                                textOutline: 'none'
+                            }
+                        }
+                    }
+                },
+                series: [{
+                    name: 'Spare Stock',
+                    colorByPoint: true,
+                    data: getUnitPiePoints(pieFilter.value || '__ALL__')
+                }],
+                credits: { enabled: false }
+            });
+
+            pieFilter.addEventListener('change', function () {
+                unitPieChart.series[0].setData(getUnitPiePoints(this.value), true);
+            });
+        }
+
+        // 2. SER vs PWS Stock Column Chart (Highcharts with pagination)
+        const barEl = document.getElementById('unitSerPwsColumnChart');
+        const prevBtn = document.getElementById('unitSerPwsPrevBtn');
+        const nextBtn = document.getElementById('unitSerPwsNextBtn');
+        const pageInd = document.getElementById('unitSerPwsPageInd');
+        if (barEl) {
+            const itemsWithStock = unitRecordsData.filter(r => (Number(r.dou_ser || 0) + Number(r.dou_pws || 0)) > 0);
+            const activeList = itemsWithStock.length > 0 ? itemsWithStock : unitRecordsData;
+            let page = 0;
+            const pageSize = 5;
+
+            const serPwsChart = Highcharts.chart('unitSerPwsColumnChart', {
+                chart: { type: 'column', backgroundColor: 'transparent' },
+                title: { text: null },
+                xAxis: {
+                    categories: [],
+                    labels: { style: { color: textSecondary, fontWeight: 'bold', fontSize: '10px' } },
+                    gridLineColor: borderDim,
+                    lineColor: borderDim
+                },
+                yAxis: {
+                    min: 0,
+                    title: { text: 'Stock Quantity', style: { color: textSecondary, fontWeight: 'bold' } },
+                    labels: { style: { color: textSecondary } },
+                    gridLineColor: borderDim
+                },
+                tooltip: {
+                    shared: true,
+                    backgroundColor: bgSurface,
+                    borderWidth: 1,
+                    borderColor: borderDim,
+                    style: { color: textPrimary }
+                },
+                plotOptions: {
+                    column: {
+                        grouping: true,
+                        shadow: false,
+                        borderRadius: 5,
+                        dataLabels: {
+                            enabled: true,
+                            crop: false,
+                            overflow: 'none',
+                            style: { fontWeight: 'bold', fontSize: '10px', color: textPrimary, textOutline: 'none' }
+                        }
+                    }
+                },
+                legend: {
+                    enabled: true,
+                    itemStyle: { color: textPrimary, fontWeight: 'bold', fontSize: '11px' }
+                },
+                series: [
+                    { name: 'SER STOCK', data: [], color: '#10b981' },
+                    { name: 'PWS STOCK', data: [], color: '#8b5cf6' }
+                ],
+                credits: { enabled: false }
+            });
+
+            function renderUnitSerPwsPage() {
+                const totalPages = Math.ceil(activeList.length / pageSize) || 1;
+                if (page >= totalPages) page = totalPages - 1;
+                if (page < 0) page = 0;
+                const slice = activeList.slice(page * pageSize, (page + 1) * pageSize);
+                serPwsChart.xAxis[0].setCategories(slice.map(x => x.item_name), false);
+                serPwsChart.series[0].setData(slice.map(x => Number(x.dou_ser || 0)), false);
+                serPwsChart.series[1].setData(slice.map(x => Number(x.dou_pws || 0)), true);
+                if (pageInd) pageInd.textContent = `${page + 1} / ${totalPages}`;
+                if (prevBtn) prevBtn.disabled = (page === 0);
+                if (nextBtn) nextBtn.disabled = (page >= totalPages - 1);
+            }
+
+            if (prevBtn) prevBtn.addEventListener('click', () => { page--; renderUnitSerPwsPage(); });
+            if (nextBtn) nextBtn.addEventListener('click', () => { page++; renderUnitSerPwsPage(); });
+            renderUnitSerPwsPage();
+        }
+    }
 
     // ---- GRAPH C: TOP DEFI ITEMS ----
     let unitDefiRankChart = null;
@@ -2567,6 +2790,7 @@
         const categories = filteredItems.map(d => d.item_name);
         const authValues = filteredItems.map(d => Number(d.auth || 0));
         const heldValues = filteredItems.map(d => Number(d.held || 0));
+        const defiValues = filteredItems.map(d => (d.defi !== undefined && d.defi !== null) ? Number(d.defi) : Math.max(0, Number(d.auth || 0) - Number(d.held || 0)));
 
         if (chartOverallAnalysis) {
             chartOverallAnalysis.destroy();
@@ -2640,6 +2864,10 @@
                 name: 'HELD',
                 data: heldValues,
                 color: '#10b981'
+            }, {
+                name: 'DEFI',
+                data: defiValues,
+                color: '#ef4444'
             }],
             legend: {
                 enabled: true,
@@ -2659,15 +2887,10 @@
                     color: textPrimary
                 },
                 formatter: function() {
-                    const idx = this.points && this.points[0] ? this.points[0].point.index : 0;
-                    const item = filteredItems[idx];
                     let s = `<div style="padding: 4px;"><b style="font-size: 12px;">${this.x}</b><br/>`;
                     this.points.forEach(p => {
                         s += `<span style="color:${p.color}">●</span> ${p.series.name}: <b>${p.y}</b><br/>`;
                     });
-                    if (item && item.defi !== undefined && item.defi > 0) {
-                        s += `<span style="color:#ef4444">●</span> DEFI: <b>${item.defi}</b>`;
-                    }
                     s += `</div>`;
                     return s;
                 },
@@ -2927,6 +3150,15 @@
             </div>
             <div class="modal-body" style="padding: 18px 22px; max-height: calc(85vh - 120px); overflow-y: auto;">
 
+                <!-- 2-STEP WORKFLOW BANNER -->
+                <div style="background: rgba(2,132,199,0.08); border: 1px solid rgba(2,132,199,0.25); border-radius: 10px; padding: 9px 14px; margin-bottom: 14px; font-size: 0.78rem; color: var(--text-primary); display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <i class="fa-solid fa-diagram-project text-info"></i>
+                    <strong>Condemnation Board Workflow:</strong>
+                    <span class="badge bg-danger">1. Unit Apply</span>
+                    <i class="fa-solid fa-arrow-right text-muted" style="font-size:0.7rem;"></i>
+                    <span class="badge bg-success">2. DOU Approval</span>
+                </div>
+
                 <!-- SECTION 1: ITEMS TO CONDEMN (DYNAMIC PRODUCT ENTRIES) -->
                 <div class="d-flex align-items-center justify-content-between mb-2">
                     <span style="font-size: 0.78rem; font-weight: 800; color: #dc2626; text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 6px;">
@@ -3054,7 +3286,8 @@
                                     <th style="text-align: center; padding: 12px 10px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); width: 110px; min-width: 110px; white-space: nowrap;">Document</th>
                                     <th style="text-align: center; padding: 12px 10px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); width: 100px; min-width: 100px; white-space: nowrap;">Salvage RV</th>
                                     <th style="text-align: center; padding: 12px 10px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); width: 130px; min-width: 130px; white-space: nowrap;">Destruction Cert</th>
-                                    <th style="padding: 12px 16px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); min-width: 220px;">Reason</th>
+                                    <th style="padding: 12px 16px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); min-width: 200px;">Reason</th>
+                                    <th style="text-align: center; padding: 12px 14px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); min-width: 190px; white-space: nowrap;">Workflow Status</th>
                                     <th style="text-align: center; padding: 12px 14px; color: var(--text-secondary); font-weight: 700; text-transform: uppercase; font-size: 0.74rem; border-bottom: 1px solid var(--border-dim); width: 120px; min-width: 120px; white-space: nowrap;">Date</th>
                                 </tr>
                             </thead>
@@ -3525,75 +3758,7 @@
             if (data.success) {
                 alertEl.innerHTML = `<div class="alert alert-success py-2 mb-0" style="font-size:0.83rem;border-radius:8px;"><i class="fa-solid fa-check-circle me-1"></i>${data.message}</div>`;
                 alertEl.style.display = 'block';
-                btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Applied!';
-
-                // Update equipment table for all modified items
-                if (Array.isArray(data.updated_items)) {
-                    data.updated_items.forEach(itm => {
-                        const id = itm.item_id;
-                        const serBadge = document.getElementById('condSerBadge_' + id);
-                        const pwsBadge = document.getElementById('condPwsBadge_' + id);
-                        const condTotalBadge = document.getElementById('condTotalBadge_' + id);
-                        if (serBadge) serBadge.textContent = itm.condemned_ser;
-                        if (pwsBadge) pwsBadge.textContent = itm.condemned_pws;
-                        if (condTotalBadge) {
-                            condTotalBadge.textContent = (parseInt(itm.condemned_ser, 10) || 0) + (parseInt(itm.condemned_pws, 10) || 0);
-                        }
-
-                        const heldSerBadgeVal = document.getElementById('heldSerBadgeVal_' + id);
-                        const heldSerBadge = document.getElementById('heldSerBadge_' + id);
-                        if (heldSerBadgeVal) heldSerBadgeVal.textContent = itm.dou_ser;
-                        else if (heldSerBadge) heldSerBadge.textContent = itm.dou_ser;
-                        if (heldSerBadge) {
-                            heldSerBadge.setAttribute('data-orig-ser', itm.dou_ser);
-                            if (itm.dou_pws !== undefined) heldSerBadge.setAttribute('data-orig-pws', itm.dou_pws);
-                            if (itm.total_stock !== undefined) heldSerBadge.setAttribute('data-total-stock', itm.total_stock);
-                        }
-
-                        const heldSerInput = document.getElementById('heldSerInput_' + id);
-                        if (heldSerInput) {
-                            heldSerInput.value = itm.dou_ser;
-                            if (itm.total_stock !== undefined) {
-                                heldSerInput.max = itm.total_stock;
-                                heldSerInput.setAttribute('data-total-stock', itm.total_stock);
-                            }
-                        }
-
-                        const heldPwsBadgeVal = document.getElementById('heldPwsBadgeVal_' + id);
-                        const heldPwsBadge = document.getElementById('heldPwsBadge_' + id);
-                        if (heldPwsBadgeVal) heldPwsBadgeVal.textContent = itm.dou_pws;
-                        else if (heldPwsBadge) heldPwsBadge.textContent = itm.dou_pws;
-                        if (heldPwsBadge) {
-                            heldPwsBadge.setAttribute('data-orig-pws', itm.dou_pws);
-                            if (itm.dou_ser !== undefined) heldPwsBadge.setAttribute('data-orig-ser', itm.dou_ser);
-                            if (itm.total_stock !== undefined) heldPwsBadge.setAttribute('data-total-stock', itm.total_stock);
-                        }
-
-                        const heldPwsInput = document.getElementById('heldPwsInput_' + id);
-                        if (heldPwsInput) {
-                            heldPwsInput.value = itm.dou_pws;
-                            if (itm.total_stock !== undefined) {
-                                heldPwsInput.max = itm.total_stock;
-                                heldPwsInput.setAttribute('data-total-stock', itm.total_stock);
-                            }
-                        }
-
-                        const totalBadge = document.getElementById('totalStockBadge_' + id);
-                        if (totalBadge) totalBadge.textContent = itm.total_stock;
-                        const heldTotal = document.getElementById('heldTotalBadge_' + id);
-                        if (heldTotal) heldTotal.textContent = itm.total_stock;
-
-                        // Update cached record
-                        const cached = (_allUnitEquipmentRecords || []).find(x => x.item_id === id);
-                        if (cached) {
-                            cached.dou_ser = itm.dou_ser;
-                            cached.dou_pws = itm.dou_pws;
-                            cached.dou_held = itm.dou_held;
-                            cached.condemned_ser = itm.condemned_ser;
-                            cached.condemned_pws = itm.condemned_pws;
-                        }
-                    });
-                }
+                btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Submitted to DOU!';
 
                 // Close condemnation modal
                 const condModal = bootstrap.Modal.getInstance(document.getElementById('modalCondemnRequest'));
@@ -3603,8 +3768,8 @@
 
                 // Show success popup and refresh
                 if (typeof Notify !== 'undefined' && Notify.success) {
-                    Notify.success(data.message || 'Condemnation recorded and applied successfully.', {
-                        title: 'Condemnation Applied',
+                    Notify.success(data.message || 'Condemnation request submitted and forwarded to DOU.', {
+                        title: 'Submitted to DOU',
                         btnText: 'OK',
                         onClose: () => {
                             sessionStorage.setItem('reopenEquipmentModal', 'true');
@@ -3612,7 +3777,7 @@
                         }
                     });
                 } else {
-                    alert(data.message || 'Condemnation applied successfully.');
+                    alert(data.message || 'Condemnation request submitted and forwarded to DOU.');
                     sessionStorage.setItem('reopenEquipmentModal', 'true');
                     window.location.reload();
                 }
@@ -3693,18 +3858,29 @@
             emptyEl.style.display = 'none';
 
             const statusStyles = {
-                pending:  { bg: 'rgba(245,158,11,0.12)', color: '#b45309', border: 'rgba(245,158,11,0.3)', icon: 'fa-clock',         label: 'PENDING' },
-                approved: { bg: 'rgba(16,185,129,0.12)',  color: '#047857', border: 'rgba(16,185,129,0.3)', icon: 'fa-circle-check',  label: 'APPROVED' },
-                rejected: { bg: 'rgba(239,68,68,0.12)',   color: '#b91c1c', border: 'rgba(239,68,68,0.3)',  icon: 'fa-circle-xmark',  label: 'REJECTED' }
+                pending_dou: { bg: 'rgba(245,158,11,0.12)', color: '#b45309', border: 'rgba(245,158,11,0.35)', icon: 'fa-clock',        label: 'PENDING AT DOU' },
+                pending:     { bg: 'rgba(245,158,11,0.12)', color: '#b45309', border: 'rgba(245,158,11,0.35)', icon: 'fa-clock',        label: 'PENDING AT DOU' },
+                approved:    { bg: 'rgba(16,185,129,0.12)', color: '#047857', border: 'rgba(16,185,129,0.35)', icon: 'fa-circle-check', label: 'APPROVED BY DOU' },
+                rejected:    { bg: 'rgba(239,68,68,0.12)',  color: '#b91c1c', border: 'rgba(239,68,68,0.35)',  icon: 'fa-circle-xmark', label: 'REJECTED' }
             };
 
             data.requests.forEach(r => {
-                const s = statusStyles[r.status] || statusStyles.pending;
-                const remarks = r.status === 'rejected' && r.rejection_reason
-                    ? `<span style="color:#b91c1c;font-size:0.78rem;">${escapeHtml(r.rejection_reason)}</span>`
-                    : (r.status === 'approved'
-                        ? `<span style="color:#047857;font-size:0.78rem;">By: ${escapeHtml(r.reviewed_by || '—')}</span>`
-                        : '<span style="color:var(--text-secondary);font-size:0.78rem;">Awaiting DOU review</span>');
+                const s = statusStyles[r.status] || statusStyles.pending_dou;
+                let subNote = '';
+                if (r.status === 'rejected') {
+                    subNote = `<div style="color:#b91c1c;font-size:0.72rem;margin-top:3px;">By ${escapeHtml(r.reviewed_by || 'DOU')}${r.rejection_reason ? ': ' + escapeHtml(r.rejection_reason) : ''}</div>`;
+                } else if (r.status === 'approved') {
+                    subNote = `<div style="color:#047857;font-size:0.72rem;margin-top:3px;">Approved by ${escapeHtml(r.dou_reviewed_by || r.reviewed_by || 'DOU')}</div>`;
+                } else {
+                    subNote = `<div style="color:var(--text-secondary);font-size:0.72rem;margin-top:3px;">Awaiting DOU approval</div>`;
+                }
+
+                const statusBadgeHtml = `
+                    <span class="badge" style="background:${s.bg};color:${s.color};border:1px solid ${s.border};font-weight:800;font-size:0.7rem;padding:4px 8px;white-space:nowrap;">
+                        <i class="fa-solid ${s.icon} me-1"></i>${s.label}
+                    </span>
+                    ${subNote}
+                `;
 
                 const pdfBtn = r.pdf_url
                     ? `<a href="${r.pdf_url}" target="_blank" class="btn btn-sm btn-outline-danger px-2 py-1" style="font-size:0.76rem;border-radius:6px;font-weight:700;white-space:nowrap;"><i class="fa-solid fa-file-pdf me-1"></i>View PDF</a>`
@@ -3732,6 +3908,7 @@
                     <td style="text-align:center;padding:12px 10px;border-bottom:1px solid var(--border-dim);white-space:nowrap;">${salvageBadge}</td>
                     <td style="text-align:center;padding:12px 10px;border-bottom:1px solid var(--border-dim);white-space:nowrap;">${destCertBadge}</td>
                     <td style="padding:12px 16px;color:var(--text-secondary);font-size:0.84rem;border-bottom:1px solid var(--border-dim);min-width:200px;">${escapeHtml(r.reason || '—')}</td>
+                    <td style="text-align:center;padding:12px 14px;border-bottom:1px solid var(--border-dim);">${statusBadgeHtml}</td>
                     <td style="text-align:center;padding:12px 14px;font-size:0.8rem;color:var(--text-secondary);border-bottom:1px solid var(--border-dim);white-space:nowrap;">${r.created_at}</td>
                 </tr>`;
             });
@@ -3741,7 +3918,7 @@
             loading.style.display = 'none';
             content.style.display = 'block';
             document.getElementById('condemnStatusTbody').innerHTML =
-                '<tr><td colspan="9" class="text-center text-danger py-3">Failed to load requests.</td></tr>';
+                '<tr><td colspan="10" class="text-center text-danger py-3">Failed to load requests.</td></tr>';
         });
     }
 </script>

@@ -36,6 +36,10 @@ def _ensure_condemnation_columns():
                 ('rejection_reason', 'VARCHAR(500) NULL'),
                 ('reviewed_by', 'VARCHAR(255) NULL'),
                 ('reviewed_at', 'DATETIME NULL'),
+                ('dou_reviewed_by', 'VARCHAR(255) NULL'),
+                ('dou_reviewed_at', 'DATETIME NULL'),
+                ('fod_reviewed_by', 'VARCHAR(255) NULL'),
+                ('fod_reviewed_at', 'DATETIME NULL'),
                 ('requested_by_user_id', 'INT NULL'),
                 ('condemnation_no', 'VARCHAR(100) NULL'),
                 ('pdf_filename', 'VARCHAR(255) NULL'),
@@ -78,6 +82,19 @@ def unit_monthly_reports():
         'Unit_Dashboard/unit_monthly_reports.html',
         **payload
     )
+
+
+@unit_bp.route('/available-stock', methods=['GET'])
+def available_stock_page():
+    if "user_id" not in session:
+        return redirect('/')
+    user = LoginUser.query.get(session["user_id"])
+    if not user:
+        session.clear()
+        return redirect('/')
+    from stock_helpers import build_unit_available_stock_context
+    ctx = build_unit_available_stock_context(user)
+    return render_template('/scme_dashboard/current_stock.html', **ctx)
 
 
 @unit_bp.route('/')
@@ -1650,7 +1667,7 @@ def update_tps_stock():
 
 @unit_bp.route('/api/submit-condemnation-request', methods=['POST'])
 def submit_condemnation_request():
-    """Unit submits condemnation details — auto-applied immediately (no DOU wait required)."""
+    """Unit submits condemnation board request -> status='pending_dou' (awaits DOU review, then FOD approval)."""
     if "user_id" not in session:
         return jsonify({"success": False, "message": "Unauthorized"}), 401
 
@@ -1767,93 +1784,12 @@ def submit_condemnation_request():
             counter += 1
 
         pdf_original_name = pdf_file.filename
-
-        unit_name_lowers = [
-            unit_name.lower(),
-            unit_name.replace('_', ' ').lower(),
-            unit_name.replace(' ', '_').lower()
-        ]
-        now_dt = datetime.now()
-
         created_requests = []
-        updated_records = []
 
         for itm in valid_items:
             curr_item_id = itm["item_id"]
             curr_ser = itm["req_ser"]
             curr_pws = itm["req_pws"]
-
-            track_rec = TrackUnitItems.query.filter(
-                db.func.lower(db.func.trim(TrackUnitItems.unit_name)).in_(unit_name_lowers),
-                TrackUnitItems.item_id == curr_item_id
-            ).first()
-
-            if track_rec:
-                track_rec.condemned_ser = (track_rec.condemned_ser or 0) + curr_ser
-                track_rec.condemned_pws = (track_rec.condemned_pws or 0) + curr_pws
-                track_rec.condemnation_date = now_dt
-                new_cond_ser = track_rec.condemned_ser
-                new_cond_pws = track_rec.condemned_pws
-            else:
-                track_rec = TrackUnitItems(
-                    unit_name=unit_name,
-                    item_id=curr_item_id,
-                    condemned_ser=curr_ser,
-                    condemned_pws=curr_pws,
-                    condemnation_date=now_dt
-                )
-                db.session.add(track_rec)
-                new_cond_ser = curr_ser
-                new_cond_pws = curr_pws
-
-            dou_trans_query = Transactions.query.filter(
-                db.func.lower(db.func.trim(Transactions.received_by)).in_(unit_name_lowers),
-                Transactions.item_id == curr_item_id
-            )
-            if parent_dou_name:
-                p_names = [parent_dou_name.lower(), parent_dou_name.replace('_', ' ').lower(), parent_dou_name.replace(' ', '_').lower()]
-                dou_trans_query = dou_trans_query.filter(db.func.lower(db.func.trim(Transactions.issued_by)).in_(p_names))
-
-            trans_list = dou_trans_query.all()
-            if trans_list:
-                orig_dou_ser = sum(t.ser or 0 for t in trans_list)
-                orig_dou_pws = sum(t.pws or 0 for t in trans_list)
-            else:
-                orig_dou_ser = (track_rec.available_ser or 0) or (track_rec.ser or 0)
-                orig_dou_pws = (track_rec.available_pws or 0) or (track_rec.pws or 0)
-                if orig_dou_ser == 0 and orig_dou_pws == 0 and (track_rec.held or 0) > 0:
-                    orig_dou_ser = track_rec.held or 0
-
-            orig_held_total = orig_dou_ser + orig_dou_pws
-            total_condemned = new_cond_ser + new_cond_pws
-            new_dou_held = max(0, orig_held_total - total_condemned)
-
-            custom_held_pws = getattr(track_rec, 'held_pws', None)
-            rem_ser = max(0, orig_dou_ser - new_cond_ser)
-            rem_pws = max(0, orig_dou_pws - new_cond_pws)
-            if rem_ser + rem_pws > new_dou_held:
-                if new_cond_pws > orig_dou_pws:
-                    rem_ser = max(0, rem_ser - (new_cond_pws - orig_dou_ser))
-                if new_cond_ser > orig_dou_ser:
-                    rem_pws = max(0, rem_pws - (new_cond_ser - orig_dou_ser))
-
-            if custom_held_pws is not None and new_dou_held > 0:
-                new_dou_pws = max(0, min(new_dou_held, int(custom_held_pws)))
-                new_dou_ser = new_dou_held - new_dou_pws
-            elif (orig_dou_ser + orig_dou_pws) > 0 and new_dou_held > 0:
-                new_dou_ser = rem_ser
-                new_dou_pws = max(0, new_dou_held - new_dou_ser)
-            elif new_dou_held > 0:
-                new_dou_ser = new_dou_held
-                new_dou_pws = 0
-            else:
-                new_dou_ser = 0
-                new_dou_pws = 0
-
-            track_rec.held = new_dou_held
-            track_rec.held_pws = new_dou_pws
-            track_rec.ser = new_dou_ser
-            track_rec.pws = new_dou_pws
 
             new_req = CondemnationRequest(
                 unit_name=unit_name,
@@ -1865,26 +1801,29 @@ def submit_condemnation_request():
                 pdf_filename=safe_name,
                 pdf_original_name=pdf_original_name,
                 reason=reason,
-                status='approved',
+                status='pending_dou',
                 requested_by_user_id=user.id,
                 salvage_rv=salvage_rv,
                 destruction_certificate=destruction_certificate
             )
-            new_req.reviewed_by = unit_name
-            new_req.reviewed_at = now_dt
             db.session.add(new_req)
             created_requests.append(new_req)
 
-            updated_records.append({
-                "item_id": curr_item_id,
-                "condemned_ser": new_cond_ser,
-                "condemned_pws": new_cond_pws,
-                "dou_ser": new_dou_ser,
-                "dou_pws": new_dou_pws,
-                "dou_held": new_dou_held,
-                "total_stock": new_dou_held,
-                "orig_held_total": orig_dou_ser + orig_dou_pws
-            })
+        # Notify parent DOU
+        try:
+            total_ser = sum(x["req_ser"] for x in valid_items)
+            total_pws = sum(x["req_pws"] for x in valid_items)
+            notif = Notification(
+                title="New Condemnation Board Request",
+                message=f"{unit_name} submitted Condemnation No. {condemnation_no} ({len(valid_items)} item(s), SER: {total_ser}, PWS: {total_pws}) for DOU review.",
+                sender_name=unit_name,
+                target_user=parent_dou_name,
+                target_role="division_admin",
+                item_id=valid_items[0]["item_id"]
+            )
+            db.session.add(notif)
+        except Exception as ne:
+            print("Condemnation DOU notification notice:", ne)
 
         db.session.commit()
 
@@ -1901,9 +1840,10 @@ def submit_condemnation_request():
 
         return jsonify({
             "success": True,
-            "message": f"Condemnation recorded and applied successfully for {len(valid_items)} item(s).",
+            "message": f"Condemnation board request ({condemnation_no}) submitted for {len(valid_items)} item(s) and forwarded to DOU ({parent_dou_name}) for review.",
+            "status": "pending_dou",
             "count": len(valid_items),
-            "updated_items": updated_records,
+            "requests": [r.to_dict() for r in created_requests],
             "pdf_filename": safe_name,
             "pdf_original_name": pdf_original_name,
             "condemnation_no": condemnation_no
@@ -1933,31 +1873,9 @@ def condemnation_request_status():
 
         reqs = CondemnationRequest.query.filter(
             db.func.lower(db.func.trim(CondemnationRequest.unit_name)).in_(unit_name_lowers)
-        ).order_by(CondemnationRequest.created_at.desc()).all()
+        ).order_by(CondemnationRequest.created_at.desc(), CondemnationRequest.id.desc()).all()
 
-        result = []
-        for r in reqs:
-            item_name = r.item.item_name if r.item else f"Item #{r.item_id}"
-            result.append({
-                "id": r.id,
-                "item_name": item_name,
-                "condemnation_no": r.condemnation_no or "",
-                "pdf_filename": r.pdf_filename or "",
-                "pdf_original_name": r.pdf_original_name or "",
-                "pdf_url": f"/condemnation/pdf/{r.pdf_filename}" if r.pdf_filename else "",
-                "req_ser": r.req_ser,
-                "req_pws": r.req_pws,
-                "salvage_rv": bool(r.salvage_rv),
-                "destruction_certificate": bool(r.destruction_certificate),
-                "reason": r.reason or "",
-                "status": r.status,
-                "rejection_reason": r.rejection_reason or "",
-                "reviewed_by": r.reviewed_by or "",
-                "reviewed_at": r.reviewed_at.strftime("%d-%m-%Y %H:%M") if r.reviewed_at else "",
-                "created_at": r.created_at.strftime("%d-%m-%Y") if r.created_at else ""
-            })
-
-        return jsonify({"success": True, "requests": result}), 200
+        return jsonify({"success": True, "requests": [r.to_dict() for r in reqs]}), 200
 
     except Exception as e:
         print(f"Error fetching condemnation status: {e}")

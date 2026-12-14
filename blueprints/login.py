@@ -50,7 +50,12 @@ def login():
         session["role"] = user.role
         # session['org_id'] = user.org_id
         
-        redirect_url = "/scme" if user.role == "ORD_BR" else f"/{user.role}"
+        if user.role == "ORD_BR":
+            redirect_url = "/scme"
+        elif user.role == "corps_15c":
+            redirect_url = "/15c/"
+        else:
+            redirect_url = f"/{user.role}"
         return jsonify({
             "success": True,
             "redirect": redirect_url

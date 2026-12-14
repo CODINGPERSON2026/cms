@@ -3,6 +3,41 @@
 {% block page_title %}Available Stock{% endblock %}
 
 {% block sidebar_nav %}
+{% if page_scope == 'dou' %}
+<a href="/division_admin/" class="nav-item">
+    <i class="fa-solid fa-gauge-high"></i>
+    <span class="nav-tooltip">Dashboard</span>
+</a>
+<a href="/division_admin/available-stock" class="nav-item active">
+    <i class="fa-solid fa-boxes-stacked"></i>
+    <span class="nav-tooltip">Available Stock</span>
+</a>
+<a href="/division_admin/monthly-reports" class="nav-item">
+    <i class="fa-solid fa-file-invoice"></i>
+    <span class="nav-tooltip">Monthly Reports (DOU)</span>
+</a>
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
+</a>
+{% elif page_scope == 'unit' %}
+<a href="/unit/" class="nav-item">
+    <i class="fa-solid fa-gauge-high"></i>
+    <span class="nav-tooltip">Dashboard</span>
+</a>
+<a href="/unit/available-stock" class="nav-item active">
+    <i class="fa-solid fa-boxes-stacked"></i>
+    <span class="nav-tooltip">Available Stock</span>
+</a>
+<a href="/unit/monthly-reports" class="nav-item">
+    <i class="fa-solid fa-file-invoice"></i>
+    <span class="nav-tooltip">Monthly Reports</span>
+</a>
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
+</a>
+{% else %}
 <a href="/scme/" class="nav-item">
     <i class="fa-solid fa-gauge-high"></i>
     <span class="nav-tooltip">Dashboard</span>
@@ -21,18 +56,19 @@
     <i class="fa-solid fa-calendar-days"></i>
     <span class="nav-tooltip">Monthly Reports</span>
 </a>
-<!-- <a href="/logs/" class="nav-item">
-    <i class="fa-solid fa-clock-rotate-left"></i>
-    <span class="nav-tooltip">Activity Logs</span>
-</a> -->
+<a href="/vouchers/" class="nav-item">
+    <i class="fa-solid fa-receipt"></i>
+    <span class="nav-tooltip">Issue Vouchers</span>
+</a>
+{% endif %}
 {% endblock %}
 
 {% block head %}
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <style>
     .current-stock-container {
-        padding: 28px;
-        max-width: 1400px;
+        padding: 20px 24px 30px;
+        max-width: 1480px;
         margin: 0 auto;
     }
 
@@ -40,18 +76,124 @@
         background: var(--bg-surface);
         border: 1px solid var(--border-dim);
         border-radius: 18px;
-        box-shadow: 0 10px 30px rgba(0,0,0,0.06);
-        padding: 28px;
-        margin-bottom: 28px;
+        box-shadow: 0 4px 18px rgba(0,0,0,0.03);
+        padding: 22px 24px;
+        margin-bottom: 24px;
     }
 
     .card-header-title {
         font-weight: 800;
-        font-size: 1.15rem;
+        font-size: 1.08rem;
         color: var(--text-primary);
         display: flex;
         align-items: center;
         gap: 10px;
+    }
+
+    /* ── Chart Panels Grid (matching SCME dashboard style) ── */
+    .spare-chart-row {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 22px;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 991.98px) {
+        .spare-chart-row {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .chart-panel-card {
+        background: var(--bg-surface);
+        border: 1px solid var(--border-dim);
+        border-radius: 18px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.02);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+    }
+
+    .chart-panel-header {
+        padding: 16px 22px;
+        border-bottom: 1px solid var(--border-dim);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: nowrap;
+    }
+
+    .chart-panel-title {
+        font-size: 0.95rem;
+        font-weight: 700;
+        color: var(--text-primary);
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        white-space: nowrap;
+    }
+
+    .chart-panel-title i {
+        color: var(--accent);
+    }
+
+    .chart-panel-filter {
+        padding: 4px 10px;
+        height: 30px;
+        border-radius: 7px;
+        border: 1px solid var(--border-dim);
+        background: var(--bg-raised);
+        color: var(--text-primary);
+        font-size: 0.75rem;
+        font-weight: 600;
+        outline: none;
+        min-width: 120px;
+        max-width: 240px;
+        cursor: pointer;
+    }
+
+    .chart-panel-filter:hover,
+    .chart-panel-filter:focus {
+        border-color: var(--accent);
+    }
+
+    .chart-nav-btn {
+        width: 26px !important;
+        height: 26px !important;
+        min-width: 26px !important;
+        padding: 0 !important;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        background: var(--bg-raised);
+        color: var(--text-primary);
+        border: 1px solid var(--border-dim);
+        border-radius: 6px;
+        font-size: 0.65rem;
+        transition: all 0.2s ease;
+    }
+
+    .chart-nav-btn:hover {
+        border-color: var(--accent);
+        color: var(--accent);
+        background: var(--accent-muted);
+    }
+
+    .chart-canvas-wrapper {
+        padding: 18px 20px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: center;
+        min-height: 340px;
+        position: relative;
+    }
+
+    .highcharts-credits {
+        display: none !important;
     }
 
     .stock-table-custom {
@@ -62,20 +204,24 @@
     .stock-table-custom th {
         background: var(--bg-raised);
         color: var(--text-secondary);
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         font-weight: 800;
         text-transform: uppercase;
-        padding: 14px 16px;
+        padding: 13px 14px;
         border: 1px solid var(--border-dim);
         white-space: nowrap;
     }
 
     .stock-table-custom td {
-        padding: 14px 16px;
-        font-size: 0.9rem;
+        padding: 12px 14px;
+        font-size: 0.88rem;
         color: var(--text-primary);
         border: 1px solid var(--border-dim);
         white-space: nowrap;
+    }
+
+    .stock-table-custom tbody tr:hover {
+        background: var(--accent-muted);
     }
 </style>
 {% endblock %}
@@ -92,12 +238,94 @@
     </div>
     {% endif %}
 
-    <!-- ── STOCK AVAILABILITY TABLE CARD ── -->
+    <!-- ── SPARE / AVAILABLE ITEM CHARTS (PIE + SER vs PWS BAR) ── -->
+    <div class="spare-chart-row">
+        <!-- COMMENTED OUT: Pie Chart (Spare Item Share) — Spare Stock only
+        <div class="chart-panel-card">
+            <div class="chart-panel-header">
+                <h3 class="chart-panel-title">
+                    <i class="fa-solid fa-chart-pie"></i>
+                    <span>{{ chart_payload.pie_title }}</span>
+                    <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="{{ chart_payload.pie_tooltip }}">
+                        <i class="fa-solid fa-circle-info"></i>
+                    </span>
+                </h3>
+                <div style="display:flex; gap:6px; flex-wrap:nowrap; flex-shrink:0; align-items:center;">
+                    <select id="sparePieItemFilter" class="chart-panel-filter" aria-label="Select item for spare share">
+                        {% for opt in chart_payload.pie_options %}
+                        <option value="{{ opt.key }}">{{ opt.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="chart-canvas-wrapper">
+                <div id="spareItemSharePieChart" style="width: 100%; height: 340px;"></div>
+            </div>
+        </div>
+        -->
+
+        <!-- Right Card: SER vs PWS Spare Stock Column Chart -->
+        <div class="chart-panel-card">
+            <div class="chart-panel-header">
+                <h3 class="chart-panel-title">
+                    <i class="fa-solid fa-chart-column"></i>
+                    <span>{{ chart_payload.bar_title }}</span>
+                    <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="{{ chart_payload.bar_tooltip }}">
+                        <i class="fa-solid fa-circle-info"></i>
+                    </span>
+                </h3>
+                <div style="display:flex; gap:6px; flex-wrap:nowrap; flex-shrink:0; align-items:center;">
+                    <button type="button" id="spareSerPwsPrevBtn" class="chart-nav-btn" aria-label="Previous Page">
+                        <i class="fa-solid fa-chevron-left"></i>
+                    </button>
+                    <span id="spareSerPwsPageIndicator" style="font-size:0.75rem; font-weight:700; color:var(--text-secondary); min-width:34px; text-align:center;">1 / 1</span>
+                    <button type="button" id="spareSerPwsNextBtn" class="chart-nav-btn" aria-label="Next Page">
+                        <i class="fa-solid fa-chevron-right"></i>
+                    </button>
+                    <select id="spareSerPwsScopeFilter" class="chart-panel-filter" aria-label="Select scope">
+                        {% for sc in chart_payload.bar_scopes %}
+                        <option value="{{ sc.key }}">{{ sc.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="chart-canvas-wrapper">
+                <div id="spareSerPwsColumnChart" style="width: 100%; height: 340px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── AVAILABLE / SPARE STOCK AVAILABILITY TABLE CARD ── -->
     <div class="glass-card">
-        <h3 class="card-header-title mb-4 pb-3" style="border-bottom: 1px solid var(--border-dim);">
-            <i class="fa-solid fa-boxes-stacked" style="color: var(--accent);"></i>
-            Available Stock
-        </h3>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-3 pb-3" style="border-bottom: 1px solid var(--border-dim);">
+            <div>
+                <h3 class="card-header-title mb-1">
+                    <i class="fa-solid fa-boxes-stacked" style="color: var(--accent);"></i>
+                    <span>Available &amp; Spare Stock — {{ owner_label }}</span>
+                </h3>
+                <small style="color: var(--text-secondary);">
+                    {% if page_scope == 'unit' %}
+                        Spare (unissued) stock available in unit store after troops issue &amp; condemnations
+                    {% elif page_scope == 'dou' %}
+                        Spare (unissued) reserve stock at DOU plus subordinate units' spare stock
+                    {% else %}
+                        Real-time available depot stock at 2 FOD
+                    {% endif %}
+                </small>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <input type="text" id="availStockSearchInput" class="form-control form-control-sm" placeholder="Search item..." style="width: 200px; border-radius: 8px;">
+                <select id="availStockCatFilter" class="form-select form-select-sm" style="width: 150px; border-radius: 8px;">
+                    <option value="">All Categories</option>
+                    {% for cat in categories %}
+                    <option value="{{ cat|upper }}">{{ cat }}</option>
+                    {% endfor %}
+                </select>
+                <span class="badge bg-success" style="font-size: 0.78rem; padding: 6px 12px;">
+                    Total Spare: {{ total_fod_qty }} (SER: {{ total_fod_ser }} | PWS: {{ total_fod_pws }})
+                </span>
+            </div>
+        </div>
 
         <div style="overflow-x: auto;">
             <table class="stock-table-custom">
@@ -106,50 +334,64 @@
                         <th style="text-align: center; width: 60px;">S.No.</th>
                         <th style="text-align: center; width: 100px;">CAT</th>
                         <th>Item Name</th>
-                        <th style="text-align: center; color: #10b981;">SER Qty (Serviceable)</th>
-                        <th style="text-align: center; color: #f59e0b;">PWS Qty (Pre-reparable)</th>
-                        <th style="text-align: center; color: var(--accent);">Total Available Stock</th>
+                        {% if page_scope == 'unit' %}
+                        <th style="text-align: center;">Total Held</th>
+                        <th style="text-align: center;">Issued to Troops</th>
+                        {% endif %}
+                        <th style="text-align: center; color: #10b981;">Spare SER Qty</th>
+                        <th style="text-align: center; color: #8b5cf6;">Spare PWS Qty</th>
+                        <th style="text-align: center; color: var(--accent);">Total Available / Spare</th>
+                        {% if page_scope == 'dou' %}
+                        <th style="text-align: center; color: #0284c7;">Units Spare Stock</th>
+                        {% endif %}
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="availStockTableBody">
                     {% if current_stock_list and current_stock_list|length > 0 %}
                         {% for row in current_stock_list %}
-                        <tr>
+                        <tr class="avail-stock-row"
+                            data-name="{{ row.item_name|lower }}"
+                            data-cat="{{ (row.category or '')|upper }}">
                             <td style="text-align: center; font-weight: 600;">{{ loop.index }}</td>
                             <td style="text-align: center;">
-                                <span class="badge" style="background: rgba(59, 130, 246, 0.12); color: #2563eb; font-weight: 800; font-size: 0.82rem; padding: 6px 12px;">{{ row.category }}</span>
+                                <span class="badge" style="background: rgba(59, 130, 246, 0.12); color: #2563eb; font-weight: 800; font-size: 0.8rem; padding: 5px 10px;">{{ row.category }}</span>
                             </td>
-                            <td style="font-weight: 700; font-size: 0.95rem;">{{ row.item_name }}</td>
-                            <td style="text-align: center; font-weight: 800; color: #10b981; font-size: 1rem;">
+                            <td style="font-weight: 700; font-size: 0.92rem;">{{ row.item_name }}</td>
+                            {% if page_scope == 'unit' %}
+                            <td style="text-align: center; font-weight: 700;">{{ row.held_total }}</td>
+                            <td style="text-align: center; font-weight: 700; color: var(--text-secondary);">{{ row.tps_total }}</td>
+                            {% endif %}
+                            <td style="text-align: center; font-weight: 800;">
                                 {% if row.total_ser > 0 %}
-                                    <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #059669; font-weight: 900; font-size: 0.9rem; padding: 6px 12px;">{{ row.total_ser }}</span>
+                                    <span class="badge" style="background: rgba(16, 185, 129, 0.12); color: #059669; font-weight: 900; font-size: 0.88rem; padding: 5px 12px;">{{ row.total_ser }}</span>
                                 {% else %}
-                                    <span class="badge" style="background: rgba(100, 116, 139, 0.12); color: #64748b; font-weight: 700; font-size: 0.9rem; padding: 6px 12px;">0</span>
+                                    <span class="badge" style="background: rgba(100, 116, 139, 0.12); color: #64748b; font-weight: 700; font-size: 0.85rem; padding: 5px 10px;">0</span>
                                 {% endif %}
                             </td>
-                            <td style="text-align: center; font-weight: 800; color: #f59e0b; font-size: 1rem;">
+                            <td style="text-align: center; font-weight: 800;">
                                 {% if row.total_pws > 0 %}
-                                    <span class="badge" style="background: rgba(245, 158, 11, 0.12); color: #d97706; font-weight: 900; font-size: 0.9rem; padding: 6px 12px;">{{ row.total_pws }}</span>
+                                    <span class="badge" style="background: rgba(139, 92, 246, 0.14); color: #7c3aed; font-weight: 900; font-size: 0.88rem; padding: 5px 12px;">{{ row.total_pws }}</span>
                                 {% else %}
-                                    <span class="badge" style="background: rgba(100, 116, 139, 0.12); color: #64748b; font-weight: 700; font-size: 0.9rem; padding: 6px 12px;">0</span>
+                                    <span class="badge" style="background: rgba(100, 116, 139, 0.12); color: #64748b; font-weight: 700; font-size: 0.85rem; padding: 5px 10px;">0</span>
                                 {% endif %}
                             </td>
                             <td style="text-align: center;">
                                 {% if row.total_qty > 0 %}
-                                    <span class="badge" style="background: rgba(99, 102, 241, 0.15); color: #6366f1; font-weight: 900; font-size: 0.95rem; padding: 6px 14px;">
+                                    <span class="badge" style="background: rgba(99, 102, 241, 0.15); color: #4f46e5; font-weight: 900; font-size: 0.92rem; padding: 5px 14px;">
                                         {{ row.total_qty }}
                                     </span>
                                 {% else %}
-                                    <span class="badge" style="background: rgba(156, 163, 175, 0.12); color: #6b7280; font-weight: 700; font-size: 0.85rem; padding: 5px 10px;">
-                                        0
-                                    </span>
+                                    <span class="badge" style="background: rgba(156, 163, 175, 0.12); color: #6b7280; font-weight: 700; font-size: 0.85rem; padding: 5px 10px;">0</span>
                                 {% endif %}
                             </td>
+                            {% if page_scope == 'dou' %}
+                            <td style="text-align: center; font-weight: 700; color: #0284c7;">{{ row.units_spare_qty }}</td>
+                            {% endif %}
                         </tr>
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="6" style="text-align: center; padding: 40px; color: var(--text-secondary); font-weight: 600;">
+                            <td colspan="9" style="text-align: center; padding: 40px; color: var(--text-secondary); font-weight: 600;">
                                 <i class="fa-solid fa-boxes-stacked d-block mb-2" style="font-size: 2rem; opacity: 0.5;"></i>
                                 No ECC items found.
                             </td>
@@ -159,7 +401,200 @@
             </table>
         </div>
     </div>
-
 </div>
+
+{% if page_scope == 'scme' and not is_read_only %}
 {% include 'modals/direct_issue_modal.html' %}
+{% endif %}
+
+<script src="{{ url_for('static', filename='highcharts.js') }}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    // Table filtering
+    const searchEl = document.getElementById('availStockSearchInput');
+    const catEl = document.getElementById('availStockCatFilter');
+    const rows = Array.from(document.querySelectorAll('#availStockTableBody .avail-stock-row'));
+
+    function filterTable() {
+        const q = (searchEl?.value || '').trim().toLowerCase();
+        const c = (catEl?.value || '').trim().toUpperCase();
+        rows.forEach(r => {
+            const mQ = !q || (r.dataset.name || '').includes(q);
+            const mC = !c || (r.dataset.cat || '') === c;
+            r.style.display = (mQ && mC) ? '' : 'none';
+        });
+    }
+    if (searchEl) searchEl.addEventListener('input', filterTable);
+    if (catEl) catEl.addEventListener('change', filterTable);
+
+    // Highcharts rendering (Pie + SER vs PWS Grouped Column Chart)
+    if (typeof Highcharts === 'undefined') return;
+
+    const payload = {{ chart_payload|tojson }};
+    const cs = getComputedStyle(document.documentElement);
+    const textPrimary = cs.getPropertyValue('--text-primary').trim() || '#1a2420';
+    const textSecondary = cs.getPropertyValue('--text-secondary').trim() || '#4d6358';
+    const borderDim = cs.getPropertyValue('--border-dim').trim() || '#e2e7e4';
+    const bgSurface = cs.getPropertyValue('--bg-surface').trim() || '#ffffff';
+
+    /* 1. PIE CHART (Spare Share) - Commented out
+    const pieSelect = document.getElementById('sparePieItemFilter');
+    const pieEl = document.getElementById('spareItemSharePieChart');
+    let pieChart = null;
+
+    if (pieEl && pieSelect) {
+        const initialKey = pieSelect.value || '__ALL__';
+        const initialPieData = (payload.pie_data_map || {})[initialKey] || [];
+
+        pieChart = Highcharts.chart('spareItemSharePieChart', {
+            chart: { type: 'pie', backgroundColor: 'transparent' },
+            title: { text: null },
+            tooltip: {
+                pointFormat: '{series.name}: <b>{point.y}</b> ({point.percentage:.1f}%)',
+                backgroundColor: bgSurface,
+                borderWidth: 1,
+                borderColor: borderDim,
+                style: { color: textPrimary }
+            },
+            plotOptions: {
+                pie: {
+                    allowPointSelect: true,
+                    cursor: 'pointer',
+                    colors: ['#60a5fa', '#374151', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6', '#f97316'],
+                    dataLabels: {
+                        enabled: true,
+                        format: '<b>{point.name}</b>: {point.percentage:.1f}%',
+                        style: {
+                            color: textPrimary,
+                            fontWeight: 'bold',
+                            fontSize: '10px',
+                            textOutline: 'none'
+                        }
+                    }
+                }
+            },
+            series: [{
+                name: payload.pie_series_name || 'Spare Stock',
+                colorByPoint: true,
+                data: initialPieData
+            }],
+            credits: { enabled: false }
+        });
+
+        pieSelect.addEventListener('change', function () {
+            const data = (payload.pie_data_map || {})[this.value] || [];
+            if (pieChart) {
+                pieChart.series[0].setData(data, true);
+            }
+        });
+    }
+    */
+
+    // 2. GROUPED COLUMN CHART (SER vs PWS Spare Stock with Pagination)
+    const scopeSel = document.getElementById('spareSerPwsScopeFilter');
+    const barEl = document.getElementById('spareSerPwsColumnChart');
+    const prevBtn = document.getElementById('spareSerPwsPrevBtn');
+    const nextBtn = document.getElementById('spareSerPwsNextBtn');
+    const pageInd = document.getElementById('spareSerPwsPageIndicator');
+
+    if (barEl && scopeSel) {
+        const scopesMap = {};
+        (payload.bar_scopes || []).forEach(sc => { scopesMap[sc.key] = sc.items || []; });
+
+        let currentPage = 0;
+        const pageSize = 5;
+
+        function getActiveItems() {
+            const list = scopesMap[scopeSel.value] || [];
+            // Prioritize items that have spare stock > 0 first, or show all if none > 0
+            const nonZero = list.filter(it => (it.ser || 0) > 0 || (it.pws || 0) > 0);
+            return nonZero.length > 0 ? nonZero : list;
+        }
+
+        const barChart = Highcharts.chart('spareSerPwsColumnChart', {
+            chart: { type: 'column', backgroundColor: 'transparent' },
+            title: { text: null },
+            xAxis: {
+                categories: [],
+                labels: {
+                    style: { color: textSecondary, fontWeight: 'bold', fontSize: '10px' }
+                },
+                gridLineColor: borderDim,
+                lineColor: borderDim
+            },
+            yAxis: {
+                min: 0,
+                title: {
+                    text: 'Stock Quantity',
+                    style: { color: textSecondary, fontWeight: 'bold' }
+                },
+                labels: { style: { color: textSecondary } },
+                gridLineColor: borderDim
+            },
+            tooltip: {
+                shared: true,
+                backgroundColor: bgSurface,
+                borderWidth: 1,
+                borderColor: borderDim,
+                style: { color: textPrimary }
+            },
+            plotOptions: {
+                column: {
+                    grouping: true,
+                    shadow: false,
+                    borderRadius: 5,
+                    dataLabels: {
+                        enabled: true,
+                        crop: false,
+                        overflow: 'none',
+                        style: {
+                            fontWeight: 'bold',
+                            fontSize: '10px',
+                            color: textPrimary,
+                            textOutline: 'none'
+                        }
+                    }
+                }
+            },
+            legend: {
+                enabled: true,
+                itemStyle: { color: textPrimary, fontWeight: 'bold', fontSize: '11px' }
+            },
+            series: [
+                { name: 'SER STOCK', data: [], color: '#10b981' },
+                { name: 'PWS STOCK', data: [], color: '#8b5cf6' }
+            ],
+            credits: { enabled: false }
+        });
+
+        function renderBarPage() {
+            const items = getActiveItems();
+            const totalPages = Math.ceil(items.length / pageSize) || 1;
+            if (currentPage >= totalPages) currentPage = totalPages - 1;
+            if (currentPage < 0) currentPage = 0;
+
+            const slice = items.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+            barChart.xAxis[0].setCategories(slice.map(x => x.item_name), false);
+            barChart.series[0].setData(slice.map(x => x.ser || 0), false);
+            barChart.series[1].setData(slice.map(x => x.pws || 0), true);
+
+            if (pageInd) pageInd.textContent = `${currentPage + 1} / ${totalPages}`;
+            if (prevBtn) {
+                prevBtn.style.opacity = currentPage === 0 ? '0.4' : '1';
+                prevBtn.style.pointerEvents = currentPage === 0 ? 'none' : 'auto';
+            }
+            if (nextBtn) {
+                nextBtn.style.opacity = currentPage >= totalPages - 1 ? '0.4' : '1';
+                nextBtn.style.pointerEvents = currentPage >= totalPages - 1 ? 'none' : 'auto';
+            }
+        }
+
+        if (prevBtn) prevBtn.addEventListener('click', () => { currentPage--; renderBarPage(); });
+        if (nextBtn) nextBtn.addEventListener('click', () => { currentPage++; renderBarPage(); });
+        scopeSel.addEventListener('change', () => { currentPage = 0; renderBarPage(); });
+
+        renderBarPage();
+    }
+});
+</script>
 {% endblock %}
