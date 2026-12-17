@@ -43,10 +43,12 @@
     <i class="fa-solid fa-receipt"></i>
     <span class="nav-tooltip">Issue Vouchers</span>
 </a>
+{# Logs link hidden for now – remove this comment wrapper to bring it back
 <a href="javascript:void(0)" class="nav-item" onclick="openLogsModal()" title="Logs">
     <i class="fa-solid fa-clock-rotate-left"></i>
     <span class="nav-tooltip">Logs</span>
 </a>
+#}
 {% endblock %}
 
 {% block content %}
@@ -319,11 +321,18 @@
                 <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: var(--bg-raised); border-bottom: 1px solid var(--border-dim); padding: 14px 20px; border-radius: 16px 16px 0 0;">
                     <h6 class="mb-0 font-weight-bold" style="color: var(--text-primary); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-chart-column text-primary"></i> Overall Analysis
-                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" title="Overall Analysis Information" data-bs-content="Visualizes Authorization (AUTH), Stock Held (HELD), and Deficiency (DEFI) for ECC items by Category for this unit."></i>
+                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" data-bs-html="true" title="Overall Analysis" data-bs-content="ECC items for this unit, filtered by category.&lt;br&gt;&lt;br&gt;&lt;b&gt;AUTH&lt;/b&gt; – unit's authorization&lt;br&gt;&lt;b&gt;HELD&lt;/b&gt; – stock this unit currently holds (SER + PWS)&lt;br&gt;&lt;b&gt;DEFI&lt;/b&gt; – AUTH minus HELD"></i>
                     </h6>
+                    <!-- Highest shortage item for the selected category (filled by renderOverallAnalysisChart) -->
+                    <div id="overallTopShortage" style="display: none; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 9px; border: 1px solid rgba(239,68,68,0.35); background: rgba(239,68,68,0.08); font-size: 0.8rem; white-space: nowrap; max-width: 100%;">
+                        <i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i>
+                        <span style="font-weight: 700; color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">Highest Shortage:</span>
+                        <span id="overallTopShortageName" style="font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis;"></span>
+                        <span id="overallTopShortageQty" style="font-weight: 800; color: #ef4444;"></span>
+                    </div>
                     <div class="d-flex align-items-center gap-2">
-                        <label for="overallCategoryFilter" style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin: 0;">
-                            <i class="fa-solid fa-filter me-1"></i>Category:
+                        <label for="overallCategoryFilter" style="display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0; font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin: 0;">
+                            <i class="fa-solid fa-filter"></i>Category:
                         </label>
                         <select id="overallCategoryFilter" class="form-select form-select-sm" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-size: 0.78rem;" aria-label="Select Category for Overall Analysis">
                             <option value="CAT-I" selected>CAT I</option>
@@ -2791,6 +2800,25 @@
         const authValues = filteredItems.map(d => Number(d.auth || 0));
         const heldValues = filteredItems.map(d => Number(d.held || 0));
         const defiValues = filteredItems.map(d => (d.defi !== undefined && d.defi !== null) ? Number(d.defi) : Math.max(0, Number(d.auth || 0) - Number(d.held || 0)));
+
+        // Highest shortage: the single item with the largest DEFI in the selected category
+        const topBox = document.getElementById('overallTopShortage');
+        if (topBox) {
+            let topIdx = -1;
+            defiValues.forEach((v, i) => { if (v > 0 && (topIdx < 0 || v > defiValues[topIdx])) topIdx = i; });
+            const nameEl = document.getElementById('overallTopShortageName');
+            const qtyEl = document.getElementById('overallTopShortageQty');
+            if (topIdx >= 0) {
+                nameEl.textContent = categories[topIdx];
+                qtyEl.textContent = `DEFI ${defiValues[topIdx].toLocaleString()}`;
+                topBox.title = `${categories[topIdx]} — AUTH ${authValues[topIdx]}, HELD ${heldValues[topIdx]}, DEFI ${defiValues[topIdx]}`;
+            } else {
+                nameEl.textContent = 'None';
+                qtyEl.textContent = '';
+                topBox.title = 'No item has a shortage in this category';
+            }
+            topBox.style.display = 'inline-flex';
+        }
 
         if (chartOverallAnalysis) {
             chartOverallAnalysis.destroy();

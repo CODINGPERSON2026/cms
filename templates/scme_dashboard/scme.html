@@ -310,6 +310,64 @@
         line-height: 1.1;
     }
 
+    /* Secondary line in a metric card: an action link or a short status text */
+    .metric-link {
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: var(--accent);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 2px;
+        line-height: 1.2;
+    }
+    .metric-link i { font-size: 0.75rem; }
+
+    /* ── Section heading + toolbar buttons (shared by SCME and ECC panels) ── */
+    .section-heading {
+        margin: 0;
+        color: var(--text-primary);
+        font-weight: 800;
+        font-size: 1.15rem;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+    }
+    .section-heading i { color: var(--accent); }
+
+    .toolbar-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 16px;
+        border-radius: 9px;
+        border: 1px solid var(--border-dim);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        font-size: 0.85rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-decoration: none;
+        cursor: pointer;
+        transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+    }
+    .toolbar-btn i { color: var(--accent); }
+    .toolbar-btn:hover, .toolbar-btn:focus-visible {
+        border-color: var(--accent);
+        background: var(--accent-muted);
+        color: var(--accent-dim);
+    }
+    .toolbar-btn .badge { font-size: 0.7rem; border-radius: 10px; }
+
+    /* Label next to a chart filter, and the SER/PWS page counter */
+    .chart-page-indicator {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: var(--text-secondary);
+        min-width: 32px;
+        text-align: center;
+    }
+
     /* Color mappings for icon boxes */
     .icon-box-primary { background-color: var(--accent-muted); color: var(--accent); }
     .icon-box-success { background-color: rgba(13, 217, 6, 0.08); color: #0c9e05; }
@@ -850,6 +908,19 @@
         }
     }
 
+    /* ── Placeholder shown while ECC chart data is being fetched ── */
+    .ecc-chart-loading {
+        height: 100%;
+        min-height: 200px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        color: var(--text-secondary);
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+
     /* ── ECC ledger rows (rows are built in JS from eccStatesData) ── */
     .table-custom tr.ecc-ledger-row {
         border-bottom: 1px solid var(--border-dim);
@@ -894,22 +965,22 @@
 
     <!-- Top Row Actions Toolbar -->
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-        <h4 class="mb-0" style="color: var(--text-primary); font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; gap: 9px;">
-            <i class="fa-solid fa-gauge-high" style="color: var(--accent);"></i>
+        <h4 class="section-heading">
+            <i class="fa-solid fa-gauge-high"></i>
             <span>SCME Overview &amp; Quick Actions</span>
         </h4>
         <div class="d-flex align-items-center gap-2">
             {% if not is_read_only %}
-            <a href="/scme/enter-items" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <a href="/scme/enter-items" class="toolbar-btn">
                 <i class="fa-solid fa-file-signature"></i>
                 <span>Record Issued Item</span>
             </a>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-open-add-item-auth d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#modalSetItemAuth" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn btn-open-add-item-auth" data-bs-toggle="modal" data-bs-target="#modalSetItemAuth">
                 <i class="fa-solid fa-sliders"></i>
                 <span>Div Item Auth</span>
             </button>
             {% endif %}
-            <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#ledgerTableModal" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn" data-bs-toggle="modal" data-bs-target="#ledgerTableModal">
                 <i class="fa-solid fa-table"></i>
                 <span>Tabular View</span>
             </button>
@@ -942,13 +1013,13 @@
 
         <!-- 3. Registered Item -->
         <div class="metric-card metric-card-clickable" data-bs-toggle="modal" data-bs-target="#modalRegisteredItems">
-            <div class="metric-icon-box" style="background: rgba(16, 185, 129, 0.12); color: #059669;">
+            <div class="metric-icon-box icon-box-primary">
                 <i class="fa-solid fa-boxes-stacked"></i>
             </div>
             <div class="metric-content">
                 <span class="metric-label">Registered Item</span>
-                <span style="font-size: 0.88rem; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
-                    View Catalog <i class="fa-solid fa-arrow-right fs-7 ms-1"></i>
+                <span class="metric-link">
+                    View Catalog <i class="fa-solid fa-arrow-right"></i>
                 </span>
             </div>
         </div>
@@ -956,24 +1027,24 @@
         <!-- 4. 2FOD AUTH -->
         {% if not is_read_only %}
         <div class="metric-card metric-card-clickable" data-bs-toggle="modal" data-bs-target="#insertAuthModal">
-            <div class="metric-icon-box" style="background: rgba(37, 99, 235, 0.12); color: #2563eb;">
+            <div class="metric-icon-box icon-box-primary">
                 <i class="fa-solid fa-shield-halved"></i>
             </div>
             <div class="metric-content">
                 <span class="metric-label">2FOD Auth</span>
-                <span style="font-size: 0.88rem; font-weight: 700; color: #2563eb; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
-                    INSERT AUTH FOR 2FOD <i class="fa-solid fa-plus fs-7 ms-1"></i>
+                <span class="metric-link">
+                    Insert 2FOD Auth <i class="fa-solid fa-plus"></i>
                 </span>
             </div>
         </div>
         {% else %}
         <div class="metric-card">
-            <div class="metric-icon-box" style="background: rgba(37, 99, 235, 0.12); color: #2563eb;">
+            <div class="metric-icon-box icon-box-primary">
                 <i class="fa-solid fa-shield-halved"></i>
             </div>
             <div class="metric-content">
                 <span class="metric-label">2FOD Status</span>
-                <span style="font-size: 0.88rem; font-weight: 700; color: #2563eb; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
+                <span class="metric-link">
                     Active Depot
                 </span>
             </div>
@@ -1169,29 +1240,29 @@
 
     <!-- Top Row Actions Toolbar -->
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-        <h4 class="mb-0" style="color: var(--text-primary); font-weight: 800; font-size: 1.15rem; display: flex; align-items: center; gap: 9px;">
-            <i class="fa-solid fa-layer-group" style="color: var(--accent);"></i>
+        <h4 class="section-heading">
+            <i class="fa-solid fa-layer-group"></i>
             <span>ECC Overview &amp; Quick Actions</span>
         </h4>
         <div class="d-flex align-items-center gap-2">
             {% if not is_read_only %}
-            <a href="/scme/enter-items" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <a href="/scme/enter-items" class="toolbar-btn">
                 <i class="fa-solid fa-clipboard-list"></i>
                 <span>Issue Item</span>
             </a>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-open-add-item-auth d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#modalSetItemAuth" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn btn-open-add-item-auth" data-bs-toggle="modal" data-bs-target="#modalSetItemAuth">
                 <i class="fa-solid fa-sliders"></i>
                 <span>Div Item Auth</span>
             </button>
             {% endif %}
-            <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#eccLedgerTableModal" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn" data-bs-toggle="modal" data-bs-target="#eccLedgerTableModal">
                 <i class="fa-solid fa-table"></i>
                 <span>Tabular View</span>
             </button>
-            <button type="button" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-2" onclick="openFodCondemnModal()" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn" onclick="openFodCondemnModal()">
                 <i class="fa-solid fa-clipboard-check"></i>
                 <span>Condemnation Board</span>
-                <span id="fodCondemnPendingBadge" class="badge bg-danger" style="display:none; font-size:0.7rem; border-radius:10px;">0</span>
+                <span id="fodCondemnPendingBadge" class="badge bg-danger" style="display:none;">0</span>
             </button>
         </div>
     </div>
@@ -1222,13 +1293,13 @@
 
         <!-- 3. Registered ECC Items -->
         <div class="metric-card metric-card-clickable" data-bs-toggle="modal" data-bs-target="#modalRegisteredEccItems">
-            <div class="metric-icon-box" style="background: rgba(16, 185, 129, 0.12); color: #059669;">
+            <div class="metric-icon-box icon-box-primary">
                 <i class="fa-solid fa-boxes-stacked"></i>
             </div>
             <div class="metric-content">
                 <span class="metric-label">Registered ECC Items</span>
-                <span style="font-size: 0.88rem; font-weight: 700; color: #059669; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
-                    View Catalog <i class="fa-solid fa-arrow-right fs-7 ms-1"></i>
+                <span class="metric-link">
+                    View Catalog <i class="fa-solid fa-arrow-right"></i>
                 </span>
             </div>
         </div>
@@ -1236,26 +1307,24 @@
         <!-- 4. 2FOD AUTH -->
         {% if not is_read_only %}
         <div class="metric-card metric-card-clickable" data-bs-toggle="modal" data-bs-target="#insertAuthModal">
-            <div class="metric-icon-box" style="background: rgba(37, 99, 235, 0.12); color: #2563eb;">
+            <div class="metric-icon-box icon-box-primary">
                 <i class="fa-solid fa-shield-halved"></i>
             </div>
             <div class="metric-content">
                 <span class="metric-label">2FOD Auth</span>
-                <span style="font-size: 0.88rem; font-weight: 700; color: #2563eb; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
-                    INSERT 2FOD AUTH <i class="fa-solid fa-plus fs-7 ms-1"></i>
+                <span class="metric-link">
+                    Insert 2FOD Auth <i class="fa-solid fa-plus"></i>
                 </span>
             </div>
         </div>
         {% else %}
         <div class="metric-card">
-            <div class="metric-icon-box" style="background: rgba(37, 99, 235, 0.12); color: #2563eb;">
+            <div class="metric-icon-box icon-box-primary">
                 <i class="fa-solid fa-shield-halved"></i>
             </div>
             <div class="metric-content">
                 <span class="metric-label">Total ECC Auth</span>
-                <span style="font-size: 0.88rem; font-weight: 700; color: #2563eb; display: flex; align-items: center; gap: 4px; margin-top: 2px;">
-                    {{ total_ecc_auth }}
-                </span>
+                <span class="metric-value">{{ "{:,}".format(total_ecc_auth or 0) }}</span>
             </div>
         </div>
         {% endif %}
@@ -1264,22 +1333,19 @@
     <!-- First Row: Overall Analysis Chart -->
     <div style="margin-bottom: 24px;" class="animate-fade-in">
         <div class="chart-panel-card" style="margin: 0;">
-            <div class="chart-panel-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div class="chart-panel-header">
                 <h3 class="chart-panel-title">
-                    <i class="fa-solid fa-chart-column" style="color: var(--accent);"></i>
+                    <i class="fa-solid fa-chart-column"></i>
                     Overall Analysis
                     <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Visualizes AUTH vs Stock Held with 2 FOD for ECC items by Category.">
                         <i class="fa-solid fa-circle-info"></i>
                     </span>
                 </h3>
-                <div style="display:flex; gap:10px; align-items:center; flex-shrink: 0;">
-                    <label for="overallCategoryFilter" style="font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin: 0;">
-                        <i class="fa-solid fa-filter me-1"></i>Category:
-                    </label>
-                    <select id="overallCategoryFilter" class="chart-panel-filter" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px;" aria-label="Select Category for Overall Analysis">
-                        <option value="CAT-I" selected>CAT I</option>
-                        <option value="CAT-II">CAT II</option>
-                        <option value="ALL">ALL CATEGORIES</option>
+                <div style="display:flex; gap:6px; flex-wrap:nowrap; flex-shrink: 0; align-items: center;">
+                    <select id="overallCategoryFilter" class="chart-panel-filter" aria-label="Select Category for Overall Analysis">
+                        <option value="CAT-I" selected>CAT-I</option>
+                        <option value="CAT-II">CAT-II</option>
+                        <option value="ALL">All Categories</option>
                     </select>
                 </div>
             </div>
@@ -1312,10 +1378,9 @@
                 </div>
             </div>
             <div class="chart-canvas-wrapper">
-                <div id="eccUnitBarChart" 
-                     data-chart='{{ ecc_chart_data | tojson }}' 
+                <div id="eccUnitBarChart"
+                     data-chart-token="{{ ecc_chart_token or '' }}"
                      data-division-units='{{ (division_child_units_map or {}) | tojson }}'
-                     data-unit-chart='{{ (ecc_child_units_chart_data or []) | tojson }}'
                      style="width: 100%; height: 350px;"></div>
             </div>
         </div>
@@ -1325,7 +1390,7 @@
             <div class="chart-panel-header">
                 <h3 class="chart-panel-title">
                     <i class="fa-solid fa-triangle-exclamation"></i>
-                    TOP DEFI ITEMS
+                    Top 5 Defi Items
                     <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Highlights the items with highest shortage quantity.">
                         <i class="fa-solid fa-circle-info"></i>
                     </span>
@@ -1353,7 +1418,7 @@
             <div class="chart-panel-header">
                 <h3 class="chart-panel-title">
                     <i class="fa-solid fa-chart-pie"></i>
-                    ECC SPARE
+                    ECC Spare
                     <span class="info-tooltip-wrapper" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Visualizes spare stock percentage breakdown across 2 FOD and divisions for a chosen item.">
                         <i class="fa-solid fa-circle-info"></i>
                     </span>
@@ -1383,7 +1448,7 @@
                     <button type="button" id="eccSerPwsPrevBtn" class="chart-nav-btn" aria-label="Previous Page">
                         <i class="fa-solid fa-chevron-left"></i>
                     </button>
-                    <span id="eccSerPwsPageIndicator" style="font-size:0.75rem; font-weight:700; color:var(--text-secondary); min-width:32px; text-align:center;">1 / 3</span>
+                    <span id="eccSerPwsPageIndicator" class="chart-page-indicator">1 / 3</span>
                     <button type="button" id="eccSerPwsNextBtn" class="chart-nav-btn" aria-label="Next Page">
                         <i class="fa-solid fa-chevron-right"></i>
                     </button>
@@ -2221,14 +2286,39 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // SHARED CHART STYLE: one font, one set of text sizes, one number format
+    // and one categorical palette for every chart on this page.
+    // ─────────────────────────────────────────────────────────────────────────
+    const CHART_FONT = { axis: '11px', legend: '11px', data: '10px' };
+    const CHART_PALETTE = ['#2d6b42', '#3498db', '#e67e22', '#9b59b6', '#16a085',
+                           '#c0392b', '#d4ac0d', '#34495e', '#7f8c8d', '#1abc9c'];
+    function fmtNum(v) {
+        return (typeof v === 'number' && isFinite(v)) ? Highcharts.numberFormat(v, -1) : v;
+    }
+    Highcharts.setOptions({
+        lang: { thousandsSep: ',', decimalPoint: '.' },
+        colors: CHART_PALETTE,
+        chart: { style: { fontFamily: getComputedStyle(document.body).fontFamily } },
+        xAxis: { labels: { style: { fontSize: CHART_FONT.axis } } },
+        yAxis: { labels: { style: { fontSize: CHART_FONT.axis } } },
+        legend: { itemStyle: { fontSize: CHART_FONT.legend, fontWeight: '600' } }
+    });
+
     const unitChartDom = document.getElementById('unitBarChart');
     const unitChartData = unitChartDom ? JSON.parse(unitChartDom.dataset.chart) : [];
     const itemChartDom = document.getElementById('itemPrismChart');
     const itemChartData = itemChartDom ? JSON.parse(itemChartDom.dataset.chart) : [];
     const eccChartDom = document.getElementById('eccUnitBarChart');
-    const eccChartData = eccChartDom ? JSON.parse(eccChartDom.dataset.chart) : [];
+    // Filled by loadEccChartData() from /scme/api/ecc-chart-data (not embedded in the page)
+    let eccChartData = [];
+    let eccUnitChartData = [];
     const divisionUnitsMap = (eccChartDom && eccChartDom.dataset.divisionUnits) ? JSON.parse(eccChartDom.dataset.divisionUnits) : {};
-    const eccUnitChartData = (eccChartDom && eccChartDom.dataset.unitChart) ? JSON.parse(eccChartDom.dataset.unitChart) : [];
+
+    // Shared by the ECC charts and the SER vs PWS chart
+    function formatEccDivLabel(d) {
+        return d ? d.replace(/_/g, ' ').toUpperCase() : '';
+    }
     const allDivAdminsList = {{ (all_div_admins or []) | tojson }};
 
     // Global theme variables mapped from CSS
@@ -2258,6 +2348,8 @@ document.addEventListener("DOMContentLoaded", function () {
     // ─────────────────────────────────────────────────────────────────────────
     // ECC CHARTS INITIALIZATION
     // ─────────────────────────────────────────────────────────────────────────
+    // Runs once the ECC chart data has been fetched (see loadEccChartData)
+    function initEccCharts() {
     if (eccChartDom) {
 
         const rawEccDivs = [
@@ -2285,10 +2377,6 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const allEccItems = [...new Set(eccChartData.map(d => d.item_name))].sort();
         const allEccCats = [...new Set(eccChartData.map(d => d.category))].sort();
-
-        function formatEccDivLabel(d) {
-            return d ? d.replace(/_/g, ' ').toUpperCase() : '';
-        }
 
         function getChildUnitsForDiv(selectedDiv) {
             if (!selectedDiv) return [];
@@ -2376,7 +2464,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     style: {
                         color: textSecondary,
                         fontWeight: 'bold',
-                        fontSize: '10px'
+                        fontSize: CHART_FONT.axis
                     }
                 },
                 gridLineColor: borderDim,
@@ -2404,13 +2492,13 @@ document.addEventListener("DOMContentLoaded", function () {
                         overflow: 'none',
                         formatter: function() {
                             if (this.point && this.point.rawVal !== undefined) {
-                                return this.point.rawVal;
+                                return fmtNum(this.point.rawVal);
                             }
-                            return this.y;
+                            return fmtNum(this.y);
                         },
                         style: {
                             fontWeight: 'bold',
-                            fontSize: '10px',
+                            fontSize: CHART_FONT.data,
                             textOutline: 'none',
                             color: textPrimary
                         }
@@ -2434,7 +2522,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 itemStyle: {
                     color: textPrimary,
                     textTransform: 'uppercase',
-                    fontSize: '9px',
+                    fontSize: CHART_FONT.legend,
                     fontWeight: 'bold'
                 }
             },
@@ -2556,7 +2644,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     style: {
                         color: textSecondary,
                         fontWeight: 'bold',
-                        fontSize: '9px'
+                        fontSize: CHART_FONT.axis
                     }
                 },
                 gridLineColor: borderDim,
@@ -2581,7 +2669,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         overflow: 'none',
                         style: {
                             fontWeight: 'bold',
-                            fontSize: '9px',
+                            fontSize: CHART_FONT.data,
                             textOutline: 'none',
                             color: textPrimary
                         }
@@ -2672,7 +2760,7 @@ document.addEventListener("DOMContentLoaded", function () {
                             style: {
                                 color: textPrimary,
                                 fontWeight: 'bold',
-                                fontSize: '9px',
+                                fontSize: CHART_FONT.data,
                                 textOutline: 'none'
                             }
                         }
@@ -2693,6 +2781,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             });
         }
+    }
     }
 
     // unitChartData is now granular: one row per (unit, item, category) combination,
@@ -2778,7 +2867,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 style: {
                     color: textSecondary,
                     fontWeight: 'bold',
-                    fontSize: '9px'
+                    fontSize: CHART_FONT.axis
                 }
             },
             gridLineColor: borderDim,
@@ -2806,13 +2895,13 @@ document.addEventListener("DOMContentLoaded", function () {
                     overflow: 'none',
                     formatter: function() {
                         if (this.point && this.point.rawVal !== undefined) {
-                            return this.point.rawVal;
+                            return fmtNum(this.point.rawVal);
                         }
-                        return this.y;
+                        return fmtNum(this.y);
                     },
                     style: {
                         fontWeight: 'bold',
-                        fontSize: '9px',
+                        fontSize: CHART_FONT.data,
                         textOutline: 'none',
                         color: textPrimary
                     }
@@ -2836,7 +2925,7 @@ document.addEventListener("DOMContentLoaded", function () {
             itemStyle: {
                 color: textPrimary,
                 textTransform: 'uppercase',
-                fontSize: '9px',
+                fontSize: CHART_FONT.legend,
                 fontWeight: 'bold'
             }
         },
@@ -2911,7 +3000,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 style: {
                     color: textSecondary,
                     fontWeight: 'bold',
-                    fontSize: '9px'
+                    fontSize: CHART_FONT.axis
                 }
             },
             gridLineColor: borderDim,
@@ -2937,7 +3026,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     overflow: 'none',
                     style: {
                         fontWeight: 'bold',
-                        fontSize: '9px',
+                        fontSize: CHART_FONT.data,
                         textOutline: 'none',
                         color: textPrimary
                     }
@@ -3036,7 +3125,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         distance: 20,
                         style: {
                             color: textPrimary,
-                            fontSize: '10px'
+                            fontSize: CHART_FONT.data
                         }
                     },
                     showInLegend: true
@@ -3050,7 +3139,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 itemStyle: {
                     color: textPrimary,
                     textTransform: 'uppercase',
-                    fontSize: '9px',
+                    fontSize: CHART_FONT.legend,
                     fontWeight: 'bold'
                 }
             },
@@ -3097,7 +3186,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     style: {
                         color: textSecondary,
                         fontWeight: 'bold',
-                        fontSize: '9px'
+                        fontSize: CHART_FONT.axis
                     }
                 },
                 gridLineColor: borderDim,
@@ -3120,16 +3209,16 @@ document.addEventListener("DOMContentLoaded", function () {
                     colorByPoint: true,
                     borderRadius: 5,
                     colors: readinessRates.map(val => {
-                        if (val >= 80) return '#10b981'; // Emerald green
-                        if (val >= 50) return '#f59e0b'; // Amber
-                        return '#ef4444'; // Red
+                        if (val >= 80) return chartHeld; // good: theme "held" green
+                        if (val >= 50) return '#f39c12'; // warning: amber
+                        return chartDef;                 // poor: theme "defi" red
                     }),
                     dataLabels: {
                         enabled: true,
                         format: '{point.y:.1f}%',
                         style: {
                             fontWeight: 'bold',
-                            fontSize: '9px',
+                            fontSize: CHART_FONT.data,
                             textOutline: 'none',
                             color: textPrimary
                         }
@@ -3164,6 +3253,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const eccSerPwsFilter = document.getElementById('eccSerPwsUnitFilter');
     const eccSerPwsChartEl = document.getElementById('eccSerPwsColumnChart');
 
+    // Runs once the ECC chart data has been fetched (see loadEccChartData)
+    function initEccSerPwsChart() {
     if (eccSerPwsChartEl && eccSerPwsFilter) {
         // 1. Populate Unit Filter dropdown (skipping '2 FOD')
         const rawDistinctDivs = [
@@ -3291,7 +3382,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     style: {
                         color: textSecondary,
                         fontWeight: 'bold',
-                        fontSize: '9px'
+                        fontSize: CHART_FONT.axis
                     }
                 },
                 gridLineColor: borderDim,
@@ -3318,7 +3409,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         overflow: 'none',
                         style: {
                             fontWeight: 'bold',
-                            fontSize: '9px',
+                            fontSize: CHART_FONT.data,
                             textOutline: 'none',
                             color: textPrimary
                         }
@@ -3338,7 +3429,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 itemStyle: {
                     color: textPrimary,
                     textTransform: 'uppercase',
-                    fontSize: '9px',
+                    fontSize: CHART_FONT.legend,
                     fontWeight: 'bold'
                 }
             },
@@ -3382,6 +3473,67 @@ document.addEventListener("DOMContentLoaded", function () {
             renderPaginatedSerPwsChart();
         });
     }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // LAZY-LOAD ECC CHART DATA
+    // The ~280 KB of ECC chart data is not embedded in the page. It is fetched
+    // when the ECC chart row is about to scroll into view, then the ECC charts
+    // (initEccCharts + initEccSerPwsChart) are drawn.
+    // ─────────────────────────────────────────────────────────────────────────
+    (function loadEccChartData() {
+        if (!eccChartDom) return;
+
+        const chartEls = ['eccUnitBarChart', 'eccItemPrismChart', 'eccUnitDeficiencyPieChart', 'eccSerPwsColumnChart']
+            .map(id => document.getElementById(id))
+            .filter(Boolean);
+
+        function showMessage(html) {
+            chartEls.forEach(el => { el.innerHTML = `<div class="ecc-chart-loading">${html}</div>`; });
+        }
+
+        showMessage('<i class="fa-solid fa-spinner fa-spin"></i> Loading chart data…');
+
+        let started = false;
+        function start() {
+            if (started) return;
+            started = true;
+
+            const token = eccChartDom.dataset.chartToken || '';
+            fetch('/scme/api/ecc-chart-data?token=' + encodeURIComponent(token), {
+                credentials: 'same-origin',
+                headers: { 'Accept': 'application/json' }
+            })
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(data => {
+                    eccChartData = Array.isArray(data.ecc_chart_data) ? data.ecc_chart_data : [];
+                    eccUnitChartData = Array.isArray(data.ecc_child_units_chart_data) ? data.ecc_child_units_chart_data : [];
+                    chartEls.forEach(el => { el.innerHTML = ''; });
+                    initEccCharts();
+                    initEccSerPwsChart();
+                    updateAllChartsTheme();
+                })
+                .catch(err => {
+                    console.error('ECC chart data failed to load:', err);
+                    showMessage('Could not load chart data. <a href="#" onclick="location.reload(); return false;">Reload</a>');
+                });
+        }
+
+        if ('IntersectionObserver' in window) {
+            const observer = new IntersectionObserver(entries => {
+                if (entries.some(e => e.isIntersecting)) {
+                    observer.disconnect();
+                    start();
+                }
+            }, { rootMargin: '400px 0px' });
+            chartEls.forEach(el => observer.observe(el));
+        } else {
+            start();
+        }
+    })();
 
     // ─────────────────────────────────────────────────────────────────────────
     // CHART 6: OVERALL ANALYSIS (AUTH vs STK HELD WITH 2 FOD BY CATEGORY)
@@ -3426,7 +3578,7 @@ document.addEventListener("DOMContentLoaded", function () {
                         style: {
                             color: textSecondary,
                             fontWeight: '600',
-                            fontSize: '10px'
+                            fontSize: CHART_FONT.axis
                         }
                     },
                     gridLineColor: borderDim,
@@ -3456,12 +3608,12 @@ document.addEventListener("DOMContentLoaded", function () {
                             overflow: 'none',
                             style: {
                                 fontWeight: 'bold',
-                                fontSize: '10px',
+                                fontSize: CHART_FONT.data,
                                 textOutline: 'none',
                                 color: textPrimary
                             },
                             formatter: function() {
-                                return this.y > 0 ? this.y : '';
+                                return this.y > 0 ? fmtNum(this.y) : '';
                             }
                         }
                     }
@@ -3469,22 +3621,22 @@ document.addEventListener("DOMContentLoaded", function () {
                 series: [{
                     name: 'AUTH',
                     data: authValues,
-                    color: '#3b82f6'
+                    color: chartAuth
                 }, {
                     name: 'STK HELD WITH 2 FOD',
                     data: stkValues,
-                    color: '#10b981'
+                    color: chartHeld
                 }, {
                     name: 'DEFI',
                     data: defiValues,
-                    color: '#ef4444'
+                    color: chartDef
                 }],
                 legend: {
                     enabled: true,
                     itemStyle: {
                         color: textPrimary,
                         textTransform: 'uppercase',
-                        fontSize: '10px',
+                        fontSize: CHART_FONT.legend,
                         fontWeight: 'bold'
                     }
                 },

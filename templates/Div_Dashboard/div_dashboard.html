@@ -275,6 +275,31 @@
         margin-top: 10px !important;
         margin-bottom: 20px !important;
     }
+
+    /* Toolbar buttons: same style as the SCME dashboard (scme.html) */
+    .toolbar-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 16px;
+        border-radius: 9px;
+        border: 1px solid var(--border-dim);
+        background: var(--bg-surface);
+        color: var(--text-primary);
+        font-size: 0.85rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-decoration: none;
+        cursor: pointer;
+        transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+    }
+    .toolbar-btn i { color: var(--accent); }
+    .toolbar-btn:hover, .toolbar-btn:focus-visible {
+        border-color: var(--accent);
+        background: var(--accent-muted);
+        color: var(--accent-dim);
+    }
+    .toolbar-btn .badge { font-size: 0.7rem; border-radius: 10px; }
 </style>
 
 <div class="div-dash-container">
@@ -286,14 +311,18 @@
             <span>Overview &amp; Quick Actions</span>
         </h4>
         <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-open-insert-unit-auth d-inline-flex align-items-center gap-2" onclick="openInsertUnitAuthModal()" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn" onclick="openDirectIssueModal()">
+                <i class="fa-solid fa-hand-holding-hand"></i>
+                <span>Issue Item</span>
+            </button>
+            <button type="button" class="toolbar-btn btn-open-insert-unit-auth" onclick="openInsertUnitAuthModal()">
                 <i class="fa-solid fa-plus-circle"></i>
                 <span>Insert Unit Auth</span>
             </button>
-            <button type="button" class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-2" onclick="openDouCondemnModal()" style="border-radius: 9px; font-weight: 700; padding: 7px 16px;">
+            <button type="button" class="toolbar-btn" onclick="openDouCondemnModal()">
                 <i class="fa-solid fa-clipboard-check"></i>
                 <span>Condemnation Board</span>
-                <span id="douCondemnPendingBadge" class="badge bg-danger" style="display:none; font-size:0.7rem; border-radius: 10px;">0</span>
+                <span id="douCondemnPendingBadge" class="badge bg-danger" style="display:none;">0</span>
             </button>
         </div>
     </div>
@@ -390,11 +419,18 @@
                 <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2" style="background: var(--bg-raised); border-bottom: 1px solid var(--border-dim); padding: 14px 20px; border-radius: 16px 16px 0 0;">
                     <h6 class="mb-0 font-weight-bold" style="color: var(--text-primary); font-size: 0.95rem; display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-chart-column text-primary"></i> Overall Analysis
-                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" title="Overall Analysis Information" data-bs-content="Visualizes Authorization (AUTH), Stock Held (HELD), and Deficiency (DEFI) for ECC items by Category for this division."></i>
+                        <i class="fa-solid fa-circle-info text-muted ms-1 chart-info-icon" style="font-size: 0.85rem; cursor: pointer; opacity: 0.7;" data-bs-toggle="popover" data-bs-trigger="hover focus" data-bs-placement="top" data-bs-html="true" title="Overall Analysis" data-bs-content="ECC items for this division, filtered by category.&lt;br&gt;&lt;br&gt;&lt;b&gt;AUTH&lt;/b&gt; – division's authorization&lt;br&gt;&lt;b&gt;HELD&lt;/b&gt; – division's reserve (SER + PWS) not yet issued to units&lt;br&gt;&lt;b&gt;DEFI&lt;/b&gt; – AUTH minus HELD"></i>
                     </h6>
+                    <!-- Highest shortage item for the selected category (filled by renderOverallAnalysisChart) -->
+                    <div id="overallTopShortage" style="display: none; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 9px; border: 1px solid rgba(239,68,68,0.35); background: rgba(239,68,68,0.08); font-size: 0.8rem; white-space: nowrap; max-width: 100%;">
+                        <i class="fa-solid fa-triangle-exclamation" style="color: #ef4444;"></i>
+                        <span style="font-weight: 700; color: var(--text-secondary); text-transform: uppercase; font-size: 0.72rem;">Highest Shortage:</span>
+                        <span id="overallTopShortageName" style="font-weight: 700; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis;"></span>
+                        <span id="overallTopShortageQty" style="font-weight: 800; color: #ef4444;"></span>
+                    </div>
                     <div class="d-flex align-items-center gap-2">
-                        <label for="overallCategoryFilter" style="font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin: 0;">
-                            <i class="fa-solid fa-filter me-1"></i>Category:
+                        <label for="overallCategoryFilter" style="display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0; font-size: 0.75rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; margin: 0;">
+                            <i class="fa-solid fa-filter"></i>Category:
                         </label>
                         <select id="overallCategoryFilter" class="form-select form-select-sm" style="min-width: 140px; font-weight: 700; border-radius: 8px; padding: 4px 10px; background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-size: 0.78rem;" aria-label="Select Category for Overall Analysis">
                             <option value="CAT-I" selected>CAT I</option>
@@ -933,11 +969,24 @@
                     <div class="mb-3">
                         <label class="form-label" style="font-weight: 600; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Selected Item</label>
                         <input type="text" id="displayIssueItemName" class="form-control" style="background: var(--bg-raised); border: 1px solid var(--border-dim); color: var(--text-primary); font-weight: 700;" readonly>
+                        <select id="issueItemSelect" onchange="onIssueItemSelectChange()" style="display: none;">
+                            <option value="" disabled selected>-- Select Item --</option>
+                            {% for item in stock_records %}
+                            {% set s_ser = item.available_ser or 0 %}
+                            {% set s_pws = item.available_pws or 0 %}
+                            <option value="{{ item.item_id }}"
+                                    data-item-name="{{ item.item_name }}"
+                                    data-current-reserve="{{ s_ser + s_pws }}"
+                                    data-avail-ser="{{ s_ser }}"
+                                    data-avail-pws="{{ s_pws }}"
+                                    data-scale="{{ item.scale or '' }}">{{ item.item_name }} (Res: {{ s_ser + s_pws }})</option>
+                            {% endfor %}
+                        </select>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label" style="font-weight: 600; color: var(--text-secondary); font-size: 0.85rem; text-transform: uppercase;">Select Subordinate Unit</label>
-                        <select id="issueUnitSelect" class="form-select" onchange="fetchExistingUnitItemAuth()" required style="background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-weight: 600;">
+                        <select id="issueUnitSelect" class="form-select" onchange="fetchExistingUnitItemAuth()" style="background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-weight: 600;">
                             <option value="" disabled selected>-- Select Subordinate Unit --</option>
                             {% for u in units %}
                             <option value="{{ u.name }}">{{ u.name }}</option>
@@ -1215,7 +1264,13 @@
         const heldInput = document.getElementById("issueItemHeldInput");
         const scaleInput = document.getElementById("issueItemScaleInput");
 
-        if (!unitName || !itemId) return;
+        if (!unitName) {
+            // Unit cleared: AUTH/HELD belong to a unit, so blank them
+            if (authInput) authInput.value = "";
+            if (heldInput) heldInput.value = "0";
+            return;
+        }
+        if (!itemId) return;
 
         try {
             const res = await fetch(`/division_admin/api/unit-item-auth?unit_name=${encodeURIComponent(unitName)}&item_id=${encodeURIComponent(itemId)}`);
@@ -1244,7 +1299,251 @@
         handleIssueItem(itemId, itemName, currentReserve, btnElement, availSer, availPws, scale);
     }
 
+    // ══════════════════════════════════════════════════════════════════════════
+    // SEARCHABLE SELECT: wraps a <select> with a type-to-filter box.
+    // The original <select> stays in the DOM (hidden) as the source of truth,
+    // so its value, its onchange handler and any change listeners keep working.
+    // Call window.searchableSelects[id].refresh() after setting select.value in code.
+    // ══════════════════════════════════════════════════════════════════════════
+    window.searchableSelects = window.searchableSelects || {};
+
+    function _escHtml(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function makeSearchableSelect(selectId, opts = {}) {
+        const select = document.getElementById(selectId);
+        if (!select || window.searchableSelects[selectId]) return window.searchableSelects[selectId];
+
+        const labelOf = opts.label || (o => o.textContent.trim());
+        const metaOf = opts.meta || (() => "");
+        const ACTIVE_BG = "rgba(13,110,253,0.15)";
+
+        select.style.display = "none";
+        select.required = false; // a hidden required <select> blocks submit; callers validate instead
+        select.tabIndex = -1;
+        select.setAttribute("aria-hidden", "true");
+
+        const wrap = document.createElement("div");
+        wrap.id = selectId + "_ss";
+        wrap.style.position = "relative";
+        wrap.innerHTML = `
+            <div style="position: relative;">
+                <i class="fa-solid fa-magnifying-glass" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-secondary); font-size: 0.8rem; pointer-events: none;"></i>
+                <input type="text" class="form-control" autocomplete="off" placeholder="${_escHtml(opts.placeholder || "Search...")}"
+                       style="padding-left: 34px; padding-right: 34px; background: var(--bg-surface); border: 1px solid var(--border-dim); color: var(--text-primary); font-weight: 600;">
+                <button type="button" class="ss-clear" aria-label="Clear" title="Clear"
+                        style="display: none; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--text-secondary); font-size: 0.8rem; line-height: 1; cursor: pointer; align-items: center; justify-content: center;"
+                        onmouseover="this.style.background='var(--bg-raised)'; this.style.color='var(--text-primary)'"
+                        onmouseout="this.style.background='transparent'; this.style.color='var(--text-secondary)'">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="ss-list" style="display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 1060; max-height: 240px; overflow-y: auto; background: var(--bg-surface); border: 1px solid var(--border-dim); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);"></div>`;
+        select.parentNode.insertBefore(wrap, select);
+
+        const input = wrap.querySelector("input");
+        const list = wrap.querySelector(".ss-list");
+        const clearBtn = wrap.querySelector(".ss-clear");
+        let activeIdx = -1;
+
+        function updateClearBtn() {
+            clearBtn.style.display = input.value ? "inline-flex" : "none";
+        }
+
+        // × button: empty the search and clear the chosen value
+        function clearSelection() {
+            const hadValue = !!select.value;
+            const placeholderIdx = Array.from(select.options).findIndex(o => !o.value);
+            if (placeholderIdx >= 0) select.selectedIndex = placeholderIdx; else select.value = "";
+            input.value = "";
+            updateClearBtn();
+            if (hadValue) select.dispatchEvent(new Event("change", { bubbles: true }));
+            input.focus();
+            activeIdx = 0;
+            open();
+        }
+        let shown = [];
+
+        const isOpen = () => list.style.display === "block";
+
+        function render() {
+            const q = input.value.trim().toLowerCase();
+            shown = Array.from(select.options).filter(o => o.value && !o.disabled &&
+                labelOf(o).toLowerCase().includes(q));
+
+            if (!shown.length) {
+                list.innerHTML = `<div style="padding: 10px 12px; color: var(--text-secondary); font-size: 0.85rem;">${_escHtml(opts.emptyText || "No matches")}</div>`;
+                activeIdx = -1;
+                return;
+            }
+            if (activeIdx >= shown.length) activeIdx = shown.length - 1;
+
+            list.innerHTML = shown.map((o, i) => {
+                const meta = metaOf(o);
+                return `<div class="ss-option" data-idx="${i}"
+                     style="padding: 8px 12px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; font-size: 0.88rem; color: var(--text-primary); ${i === activeIdx ? "background: " + ACTIVE_BG + ";" : ""}">
+                    <span style="font-weight: 600;">${_escHtml(labelOf(o))}</span>
+                    ${meta ? `<span style="color: var(--text-secondary); font-size: 0.78rem; white-space: nowrap;">${_escHtml(meta)}</span>` : ""}
+                </div>`;
+            }).join("");
+
+            const active = list.children[activeIdx];
+            if (active) active.scrollIntoView({ block: "nearest" });
+        }
+
+        function open() { list.style.display = "block"; render(); }
+        function close() { list.style.display = "none"; activeIdx = -1; }
+
+        function refresh() {
+            const opt = select.options[select.selectedIndex];
+            input.value = (opt && opt.value) ? labelOf(opt) : "";
+            updateClearBtn();
+        }
+
+        function choose(opt) {
+            if (!opt) return;
+            close();
+            const changed = select.value !== opt.value;
+            select.value = opt.value;
+            refresh();
+            if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+
+        input.addEventListener("focus", () => { input.select(); open(); });
+        input.addEventListener("input", () => { activeIdx = 0; updateClearBtn(); open(); });
+        clearBtn.addEventListener("mousedown", e => e.preventDefault()); // don't blur/close before click
+        clearBtn.addEventListener("click", clearSelection);
+        input.addEventListener("keydown", e => {
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                if (!isOpen()) { open(); return; }
+                if (!shown.length) return;
+                activeIdx = e.key === "ArrowDown"
+                    ? Math.min(shown.length - 1, activeIdx + 1)
+                    : Math.max(0, activeIdx - 1);
+                render();
+            } else if (e.key === "Enter") {
+                e.preventDefault(); // never submit the form from the search box
+                if (isOpen() && shown[activeIdx]) choose(shown[activeIdx]);
+            } else if (e.key === "Escape" && isOpen()) {
+                e.preventDefault();
+                e.stopPropagation(); // close only the list, not the modal
+                close();
+                refresh();
+            } else if (e.key === "Tab") {
+                close();
+                refresh();
+            }
+        });
+
+        list.addEventListener("mousedown", e => {
+            e.preventDefault(); // keep focus in the input
+            const row = e.target.closest(".ss-option");
+            if (row) choose(shown[parseInt(row.dataset.idx, 10)]);
+        });
+        list.addEventListener("mouseover", e => {
+            const row = e.target.closest(".ss-option");
+            if (!row) return;
+            Array.from(list.children).forEach(c => c.style.background = "");
+            row.style.background = ACTIVE_BG;
+            activeIdx = parseInt(row.dataset.idx, 10);
+        });
+
+        document.addEventListener("mousedown", e => {
+            if (!wrap.contains(e.target) && isOpen()) { close(); refresh(); }
+        });
+
+        const api = { wrap, input, refresh, close, show: on => { wrap.style.display = on ? "" : "none"; if (!on) close(); } };
+        window.searchableSelects[selectId] = api;
+        refresh();
+        return api;
+    }
+
+    function refreshSearchableSelect(selectId) {
+        const ss = window.searchableSelects[selectId];
+        if (ss) ss.refresh();
+    }
+
+    document.addEventListener("DOMContentLoaded", function () {
+        makeSearchableSelect("issueItemSelect", {
+            placeholder: "Search item...",
+            emptyText: "No matching items",
+            label: o => o.getAttribute("data-item-name") || o.textContent.trim(),
+            meta: o => "Res: " + (o.getAttribute("data-current-reserve") || "0")
+        });
+        makeSearchableSelect("issueUnitSelect", {
+            placeholder: "Search subordinate unit...",
+            emptyText: "No matching units"
+        });
+        // Item picker is only visible when the modal is opened from the toolbar Issue button
+        window.searchableSelects.issueItemSelect && window.searchableSelects.issueItemSelect.show(false);
+    });
+
+    function setIssueItemPickerMode(selectable) {
+        const nameInput = document.getElementById("displayIssueItemName");
+        if (nameInput) nameInput.style.display = selectable ? "none" : "";
+        const ss = window.searchableSelects.issueItemSelect;
+        if (ss) ss.show(selectable);
+    }
+
+    function fillIssueItemFields(itemId, itemName, currentReserve, availSer = 0, availPws = 0, scale = "") {
+        window.currentAvailSer = availSer;
+        window.currentAvailPws = availPws;
+
+        document.getElementById("issueTargetItemId").value = itemId;
+        document.getElementById("issueCurrentStock").value = currentReserve;
+        document.getElementById("displayIssueItemName").value = itemName;
+        document.getElementById("issueItemScaleInput").value = scale || "";
+        document.getElementById("issueItemAuthInput").value = "";
+        document.getElementById("issueItemHeldInput").value = "0";
+        document.getElementById("issueSerInput").value = "0";
+        document.getElementById("issuePwsInput").value = "0";
+        document.getElementById("issueCountInput").value = "0";
+        document.getElementById("displayAvailStockBadge").textContent = `Available Reserve: ${currentReserve}`;
+
+        const availSerEl = document.getElementById("displayAvailSerCount");
+        const availPwsEl = document.getElementById("displayAvailPwsCount");
+        if (availSerEl) availSerEl.textContent = availSer;
+        if (availPwsEl) availPwsEl.textContent = availPws;
+
+        updateIssueQtyFromSplit();
+    }
+
+    // Opened from the toolbar "Issue" button: item is chosen inside the modal
+    function openDirectIssueModal() {
+        setIssueItemPickerMode(true);
+        const itemSelect = document.getElementById("issueItemSelect");
+        if (itemSelect) itemSelect.selectedIndex = 0;
+        refreshSearchableSelect("issueItemSelect");
+        refreshSearchableSelect("issueUnitSelect");
+        fillIssueItemFields("", "", 0, 0, 0, "");
+        currentActiveStockRow = null;
+        _showModal('modalIssueItem');
+    }
+
+    function onIssueItemSelectChange() {
+        const itemSelect = document.getElementById("issueItemSelect");
+        const opt = itemSelect ? itemSelect.options[itemSelect.selectedIndex] : null;
+        if (!opt || !opt.value) {
+            // Item cleared: reset the item details back to empty
+            fillIssueItemFields("", "", 0, 0, 0, "");
+            return;
+        }
+        fillIssueItemFields(
+            opt.value,
+            opt.getAttribute("data-item-name") || "",
+            parseInt(opt.getAttribute("data-current-reserve"), 10) || 0,
+            parseInt(opt.getAttribute("data-avail-ser"), 10) || 0,
+            parseInt(opt.getAttribute("data-avail-pws"), 10) || 0,
+            opt.getAttribute("data-scale") || ""
+        );
+        fetchExistingUnitItemAuth();
+    }
+
     function handleIssueItem(itemId, itemName, currentReserve, btnElement, availSer = 0, availPws = 0, scale = "") {
+        setIssueItemPickerMode(false);
+        refreshSearchableSelect("issueUnitSelect");
         window.currentAvailSer = availSer;
         window.currentAvailPws = availPws;
 
@@ -1285,6 +1584,7 @@
         const itemAuth = itemAuthVal !== "" ? parseInt(itemAuthVal, 10) : null;
         const availReserve = parseInt(document.getElementById('issueCurrentStock').value, 10) || 0;
 
+        if (!itemId) { alert('Please select an item to issue.'); return; }
         if (!unitName) { alert('Please select a target subordinate unit.'); return; }
 
         if (totalVal <= 0) { alert('Enter a valid positive total issue quantity.'); return; }
@@ -1519,6 +1819,7 @@
             const optionExists = Array.from(target.options).some(opt => opt.value === selectedValue);
             if (optionExists && target.value !== selectedValue) {
                 target.value = selectedValue;
+                if (typeof refreshSearchableSelect === 'function') refreshSearchableSelect(id);
 
                 if (id === 'divBarUnitFilter') {
                     if (typeof onDivBarUnitChanged === 'function') {
@@ -1810,6 +2111,25 @@
         const heldValues = filteredItems.map(d => Number(d.held || 0));
         const defiValues = filteredItems.map(d => (d.defi !== undefined && d.defi !== null) ? Number(d.defi) : Math.max(0, Number(d.auth || 0) - Number(d.held || 0)));
 
+        // Highest shortage: the single item with the largest DEFI in the selected category
+        const topBox = document.getElementById('overallTopShortage');
+        if (topBox) {
+            let topIdx = -1;
+            defiValues.forEach((v, i) => { if (v > 0 && (topIdx < 0 || v > defiValues[topIdx])) topIdx = i; });
+            const nameEl = document.getElementById('overallTopShortageName');
+            const qtyEl = document.getElementById('overallTopShortageQty');
+            if (topIdx >= 0) {
+                nameEl.textContent = categories[topIdx];
+                qtyEl.textContent = `DEFI ${defiValues[topIdx].toLocaleString()}`;
+                topBox.title = `${categories[topIdx]} — AUTH ${authValues[topIdx]}, HELD ${heldValues[topIdx]}, DEFI ${defiValues[topIdx]}`;
+            } else {
+                nameEl.textContent = 'None';
+                qtyEl.textContent = '';
+                topBox.title = 'No item has a shortage in this category';
+            }
+            topBox.style.display = 'inline-flex';
+        }
+
         if (chartOverallAnalysis) {
             chartOverallAnalysis.destroy();
             chartOverallAnalysis = null;
@@ -1917,6 +2237,14 @@
             credits: { enabled: false }
         });
     }
+
+    // Enable Bootstrap popovers (chart ⓘ info icons) – same as the unit dashboard
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof bootstrap === 'undefined' || !bootstrap.Popover) return;
+        document.querySelectorAll('[data-bs-toggle="popover"]').forEach(function (el) {
+            bootstrap.Popover.getOrCreateInstance(el);
+        });
+    });
 
     const overallCatFilter = document.getElementById('overallCategoryFilter');
     if (overallCatFilter) {

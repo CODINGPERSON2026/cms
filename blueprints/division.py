@@ -1205,10 +1205,11 @@ def div_home():
     ]
 
     # Build Dataset for Overall Analysis Chart (AUTH vs HELD for Division Admin by Category)
+    # HELD = the division's own reserve (Res SER + Res PWS in Stock Details), not stock with units
     overall_analysis_data = []
     for r in stock_records:
         auth_val = int(r.get("auth", 0) or 0)
-        held_val = int(r.get("stock_total", 0) or 0)
+        held_val = int(r.get("available_ser", 0) or 0) + int(r.get("available_pws", 0) or 0)
         defi_val = max(0, auth_val - held_val)
         cat_str = (r.get("category") or "CAT-I").strip().upper()
         norm_cat = "CAT-II" if ("CAT-II" in cat_str or "CAT II" in cat_str or "CAT2" in cat_str) else "CAT-I"

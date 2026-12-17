@@ -10,6 +10,9 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 from flask import g
 from types import SimpleNamespace
+import secrets
+import threading
+import time
 
 scme_bp = Blueprint("scme", __name__, url_prefix='/scme')
 
@@ -154,12 +157,67 @@ def ensure_transactions_type_column():
         pass
 
 
+SCME_DASHBOARD_ROLES = ["scme", "division_admin", "super_admin", "brigade_admin", "ORD_BR"]
+
+# ECC chart data is no longer embedded in the dashboard HTML (~280 KB). The page
+# request builds it anyway (it falls out of the dashboard calculations), keeps it
+# here for a short time under a one-time token, and the browser fetches it from
+# /scme/api/ecc-chart-data when the charts are about to be shown. If the entry
+# has expired (or the request lands on another worker process), the API route
+# rebuilds it.
+_ECC_CHART_KEYS = ("ecc_chart_data", "ecc_child_units_chart_data")
+_ECC_CHART_CACHE = {}
+_ECC_CHART_CACHE_LOCK = threading.Lock()
+_ECC_CHART_CACHE_TTL = 120  # seconds
+
+
+def _stash_ecc_chart_data(user_id, payload):
+    token = secrets.token_urlsafe(16)
+    now = time.time()
+    with _ECC_CHART_CACHE_LOCK:
+        for k in [k for k, (exp, _, _) in _ECC_CHART_CACHE.items() if exp < now]:
+            del _ECC_CHART_CACHE[k]
+        _ECC_CHART_CACHE[token] = (now + _ECC_CHART_CACHE_TTL, user_id, payload)
+    return token
+
+
+def _take_ecc_chart_data(token, user_id):
+    if not token:
+        return None
+    with _ECC_CHART_CACHE_LOCK:
+        entry = _ECC_CHART_CACHE.pop(token, None)
+    if entry and entry[0] >= time.time() and entry[1] == user_id:
+        return entry[2]
+    return None
+
+
 @scme_bp.route('/')
 def scme_home():
     user_role = session.get("role")
-    if "user_id" not in session or user_role not in ["scme", "division_admin", "super_admin", "brigade_admin", "ORD_BR"]:
+    if "user_id" not in session or user_role not in SCME_DASHBOARD_ROLES:
         return redirect("/auth/login")
 
+    ctx = _build_scme_dashboard_context(user_role)
+    chart_payload = {k: ctx.pop(k) for k in _ECC_CHART_KEYS}
+    ctx["ecc_chart_token"] = _stash_ecc_chart_data(session["user_id"], chart_payload)
+    return render_template('/scme_dashboard/scme.html', **ctx)
+
+
+@scme_bp.route('/api/ecc-chart-data')
+def api_ecc_chart_data():
+    user_role = session.get("role")
+    if "user_id" not in session or user_role not in SCME_DASHBOARD_ROLES:
+        return jsonify({"success": False, "message": "Unauthorized"}), 401
+
+    payload = _take_ecc_chart_data(request.args.get("token"), session["user_id"])
+    if payload is None:
+        ctx = _build_scme_dashboard_context(user_role)
+        payload = {k: ctx[k] for k in _ECC_CHART_KEYS}
+    return jsonify({"success": True, **payload})
+
+
+def _build_scme_dashboard_context(user_role):
+    """Compute every value the SCME dashboard template needs (returned as a dict)."""
     ensure_transactions_type_column()
     is_div_admin = (user_role == "division_admin")
     user_div = session.get("username", "").strip() if is_div_admin else None
@@ -1167,8 +1225,7 @@ def scme_home():
             "defi": max(0, auth_val - stk_val)
         })
 
-    return render_template(
-        '/scme_dashboard/scme.html',
+    return dict(
         total_items=total_items,
         active_units=active_units,
         global_deficiency=global_deficiency,
